@@ -1,2 +1,7 @@
 .env
 config.local.php
+vendor/
+node_modules/
+/public/uploads/lots/*
+!/public/uploads/lots/.gitkeep
+!/public/uploads/lots/.htaccess

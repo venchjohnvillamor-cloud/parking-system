@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title description">
+  <title id="title">Parking lot illustration</title>
+  <desc id="description">A simple top-down illustration of a parking area with marked spaces and a central driving lane.</desc>
+  <rect width="1200" height="720" fill="#e7eee8"/>
+  <rect x="40" y="40" width="1120" height="640" rx="34" fill="#dce6df"/>
+  <rect x="255" y="72" width="690" height="576" rx="28" fill="#79868a"/>
+  <rect x="285" y="275" width="630" height="170" rx="12" fill="#aeb9b6"/>
+  <path d="M315 360h570" fill="none" stroke="#f8f6e8" stroke-width="8" stroke-dasharray="34 24"/>
+  <g fill="#eaf1ec" stroke="#f9fbf8" stroke-width="8">
+    <path d="M305 98h120v142H305z"/><path d="M435 98h120v142H435z"/>
+    <path d="M565 98h120v142H565z"/><path d="M695 98h120v142H695z"/>
+    <path d="M825 98h90v142h-90z"/>
+    <path d="M305 478h120v142H305z"/><path d="M435 478h120v142H435z"/>
+    <path d="M565 478h120v142H565z"/><path d="M695 478h120v142H695z"/>
+    <path d="M825 478h90v142h-90z"/>
+  </g>
+  <g fill="#6c9b7c">
+    <circle cx="126" cy="145" r="44"/><circle cx="126" cy="360" r="44"/><circle cx="126" cy="575" r="44"/>
+    <circle cx="1074" cy="145" r="44"/><circle cx="1074" cy="360" r="44"/><circle cx="1074" cy="575" r="44"/>
+  </g>
+  <g fill="#f3f6f1">
+    <path d="M78 260h96v8H78zM78 475h96v8H78zM1026 260h96v8h-96zM1026 475h96v8h-96z"/>
+  </g>
+  <text x="600" y="370" fill="#f8faf8" font-family="Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="4" text-anchor="middle">PARKING LOT</text>
+</svg>
