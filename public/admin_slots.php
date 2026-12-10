@@ -58,6 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'add' || $action === 'update') {
         $slotNumber = strtoupper(trim(post_string('slot_number')));
+        $floor = trim(post_string('floor'));
         $slotType = post_string('slot_type');
         $slotStatus = post_string('status');
         if (!slot_number_is_valid($slotNumber)) {
@@ -69,6 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($slotStatus, $validSlotStatuses, true)) {
             $errors[] = 'Choose a valid slot status.';
         }
+        if (mb_strlen($floor) > 20 || preg_match('/[\x00-\x1F\x7F]/', $floor) === 1) {
+            $errors[] = 'Enter a floor label up to 20 characters.';
+        }
+        $floor = $floor === '' ? null : $floor;
 
         $slotId = null;
         if ($action === 'update') {
@@ -95,12 +100,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
                 if ($action === 'add') {
                     $statement = $pdo->prepare(
-                        'INSERT INTO parking_slots (location_id, slot_number, slot_type, status)
-                        VALUES (:location_id, :slot_number, :slot_type, :status)'
+                        'INSERT INTO parking_slots (location_id, slot_number, floor, slot_type, status)
+                        VALUES (:location_id, :slot_number, :floor, :slot_type, :status)'
                     );
                     $statement->execute([
                         'location_id' => $selectedLocationId,
                         'slot_number' => $slotNumber,
+                        'floor' => $floor,
                         'slot_type' => $slotType,
                         'status' => $slotStatus,
                     ]);
@@ -111,11 +117,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $statement = $pdo->prepare(
                     'UPDATE parking_slots
-                    SET slot_number = :slot_number, slot_type = :slot_type, status = :status
+                    SET slot_number = :slot_number, floor = :floor, slot_type = :slot_type, status = :status
                     WHERE slot_id = :slot_id AND location_id = :location_id'
                 );
                 $statement->execute([
                     'slot_number' => $slotNumber,
+                    'floor' => $floor,
                     'slot_type' => $slotType,
                     'status' => $slotStatus,
                     'slot_id' => (int) $slotId,
@@ -124,20 +131,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 record_activity($pdo, $actorId, 'slot_updated');
                 $pdo->commit();
                 redirect('admin_slots.php?location_id=' . (int) $selectedLocationId . '&updated=1');
-            } catch (PDOException $exception) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
-                if ($exception->getCode() === '23000') {
-                    $errors[] = 'That slot number is already in use at this location, or the slot is protected by parking history.';
-                } else {
-                    throw $exception;
-                }
             } catch (Throwable $exception) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                throw $exception;
+                if ($exception instanceof PDOException && $exception->getCode() === '23000') {
+                    $errors[] = 'That slot number is already in use at this location, or the slot is protected by parking history.';
+                } else {
+                    throw $exception;
+                }
             }
         }
     } elseif ($action === 'delete' && $errors === []) {
@@ -281,7 +283,7 @@ if ($selectedLocationId !== null) {
     $selectedLocation = $locationQuery->fetch();
     if ($selectedLocation !== false) {
         $slotsQuery = $pdo->prepare(
-            'SELECT slot_id, location_id, slot_number, slot_type, status, pos_x, pos_y, `width`, `height`
+            'SELECT slot_id, location_id, slot_number, floor, slot_type, status, pos_x, pos_y, `width`, `height`
             FROM parking_slots
             WHERE location_id = :location_id
             ORDER BY slot_number, slot_id'
@@ -400,6 +402,10 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                         <span class="field-hint">Unique within the selected location.</span>
                     </div>
                     <div class="field">
+                        <label for="new_slot_floor">Floor (optional)</label>
+                        <input id="new_slot_floor" name="floor" type="text" maxlength="20" placeholder="Level 1">
+                    </div>
+                    <div class="field">
                         <label for="new_slot_type">Slot type</label>
                         <select id="new_slot_type" name="slot_type" required>
                             <?php foreach ($validSlotTypes as $slotType): ?><option value="<?= h($slotType) ?>"><?= h($slotType) ?></option><?php endforeach; ?>
@@ -436,6 +442,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                 <div>
                                     <strong><?= h((string) $slot['slot_number']) ?></strong>
                                     <span class="admin-slot-meta"><?= h((string) $slot['slot_type']) ?></span>
+                                    <?php if ($slot['floor'] !== null): ?><span class="admin-slot-meta"><?= h((string) $slot['floor']) ?></span><?php endif; ?>
                                 </div>
                                 <span class="lot-status-label lot-status-label--<?= h($statusClass) ?>"><?= h((string) $slot['status']) ?></span>
                             </div>
@@ -447,6 +454,10 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                 <div class="field">
                                     <label for="slot_number_<?= $slotId ?>">Slot number</label>
                                     <input id="slot_number_<?= $slotId ?>" name="slot_number" type="text" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" value="<?= h((string) $slot['slot_number']) ?>" required>
+                                </div>
+                                <div class="field">
+                                    <label for="slot_floor_<?= $slotId ?>">Floor (optional)</label>
+                                    <input id="slot_floor_<?= $slotId ?>" name="floor" type="text" maxlength="20" value="<?= h($slot['floor'] !== null ? (string) $slot['floor'] : '') ?>">
                                 </div>
                                 <div class="field">
                                     <label for="slot_type_<?= $slotId ?>">Slot type</label>

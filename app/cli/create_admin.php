@@ -30,8 +30,9 @@ try {
     fwrite(STDOUT, "Create the first local administrator\n");
     fwrite(STDOUT, "Name: ");
     $name = trim((string) fgets(STDIN));
-    fwrite(STDOUT, "Email: ");
-    $email = strtolower(trim((string) fgets(STDIN)));
+    fwrite(STDOUT, "Email [admin@gmail.com]: ");
+    $emailInput = trim((string) fgets(STDIN));
+    $email = strtolower($emailInput === '' ? 'admin@gmail.com' : $emailInput);
 
     if ($name === '' || mb_strlen($name) > 120) {
         throw new InvalidArgumentException('Name must be between 1 and 120 characters.');
@@ -55,8 +56,8 @@ try {
         fwrite(STDOUT, "\n");
     }
 
-    if (strlen($password) < 12 || strlen($password) > 72) {
-        throw new InvalidArgumentException('Password must be between 12 and 72 bytes.');
+    if (!password_meets_policy($password)) {
+        throw new InvalidArgumentException('Password must be at least 7 characters and no more than 72 bytes.');
     }
 
     $pdo->beginTransaction();

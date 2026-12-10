@@ -82,8 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_string($passwordHash) || !password_verify($currentPassword, $passwordHash)) {
                 $errors[] = 'The current password is incorrect.';
             }
-            if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
-                $errors[] = 'Use a new password between 12 and 72 bytes.';
+            if (!password_meets_policy($newPassword)) {
+                $errors[] = 'Use a new password with at least 7 characters and no more than 72 bytes.';
             }
             if (!hash_equals($newPassword, $passwordConfirmation)) {
                 $errors[] = 'The new password confirmation does not match.';
@@ -98,7 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($errors === []) {
                 $update = $pdo->prepare(
-                    'UPDATE users SET `password` = :password WHERE user_id = :user_id'
+                    'UPDATE users
+                    SET `password` = :password, must_change_password = 0
+                    WHERE user_id = :user_id'
                 );
                 $update->execute([
                     'password' => password_hash($newPassword, PASSWORD_DEFAULT),
@@ -171,12 +173,12 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     </div>
                     <div class="field">
                         <label for="new_password">New password</label>
-                        <input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                        <input id="new_password" name="new_password" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
                     </div>
                     <div class="field">
                         <label for="password_confirmation">Confirm new password</label>
-                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
-                        <span class="field-hint">Use 12 to 72 bytes.</span>
+                        <input id="password_confirmation" name="password_confirmation" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
+                        <span class="field-hint">Use at least 7 characters; passwords are limited to 72 bytes.</span>
                     </div>
                     <button class="button button-primary button-full" type="submit">Change password</button>
                 </form>

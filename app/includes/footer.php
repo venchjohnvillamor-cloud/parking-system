@@ -9,5 +9,6 @@
         <span>Parking, thoughtfully managed.</span>
     </footer>
 <?php endif; ?>
+<script src="assets/js/password-toggle.js" defer></script>
 </body>
 </html>

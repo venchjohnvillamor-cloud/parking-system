@@ -28,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
         $errors[] = 'Enter a valid email address.';
     }
-    if (strlen($password) < 12 || strlen($password) > 72) {
-        $errors[] = 'Use a password between 12 and 72 bytes.';
+    if (!password_meets_policy($password)) {
+        $errors[] = 'Use a password with at least 7 characters and no more than 72 bytes.';
     }
     if (!hash_equals($password, $passwordConfirmation)) {
         $errors[] = 'The password confirmation does not match.';
@@ -116,12 +116,12 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
-                    <input id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
-                    <span class="field-hint">Use 12 to 72 bytes.</span>
+                    <input id="password" name="password" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
+                    <span class="field-hint">Use at least 7 characters; passwords are limited to 72 bytes.</span>
                 </div>
                 <div class="field">
                     <label for="password_confirmation">Confirm password</label>
-                    <input id="password_confirmation" name="password_confirmation" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
+                    <input id="password_confirmation" name="password_confirmation" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
                 </div>
                 <button class="button button-primary button-full" type="submit">Create customer account</button>
             </form>

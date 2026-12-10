@@ -20,8 +20,8 @@ if (mapDataElement) {
         }
 
         const hasCoordinates = Number.isFinite(location.latitude) && Number.isFinite(location.longitude);
-        const center = hasCoordinates ? [location.latitude, location.longitude] : [14.5995, 120.9842];
-        const map = L.map(element, { scrollWheelZoom: false }).setView(center, hasCoordinates ? 15 : 10);
+        const center = hasCoordinates ? [location.latitude, location.longitude] : [7.0648306, 125.6080623];
+        const map = L.map(element, { scrollWheelZoom: false }).setView(center, hasCoordinates ? 15 : 12);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',

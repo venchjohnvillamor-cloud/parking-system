@@ -11,6 +11,30 @@ function current_user(): ?array
         : null;
 }
 
+function forced_password_change_enabled(): bool
+{
+    static $enabled = null;
+    if ($enabled !== null) {
+        return $enabled;
+    }
+
+    $configPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config.local.php';
+    if (!is_file($configPath)) {
+        return $enabled = false;
+    }
+
+    $config = require $configPath;
+    if (!is_array($config) || (isset($config['security']) && !is_array($config['security']))) {
+        throw new RuntimeException('Local security configuration is invalid.');
+    }
+    $value = $config['security']['force_password_change'] ?? false;
+    if (!is_bool($value)) {
+        throw new RuntimeException('security.force_password_change must be a boolean.');
+    }
+
+    return $enabled = $value;
+}
+
 function require_authenticated_user(): array
 {
     global $pdo;
@@ -26,7 +50,8 @@ function require_authenticated_user(): array
     }
 
     $statement = $pdo->prepare(
-        'SELECT user_id, name, email, role FROM users WHERE user_id = :user_id LIMIT 1'
+        'SELECT user_id, name, email, role, must_change_password
+        FROM users WHERE user_id = :user_id LIMIT 1'
     );
     $statement->execute(['user_id' => $userId]);
     $account = $statement->fetch();
@@ -39,8 +64,22 @@ function require_authenticated_user(): array
         'name' => (string) $account['name'],
         'email' => (string) $account['email'],
         'role' => (string) $account['role'],
+        'must_change_password' => (int) $account['must_change_password'] === 1,
     ];
     $_SESSION['user'] = $user;
+
+    $currentPage = basename(str_replace(
+        '\\',
+        '/',
+        (string) ($_SERVER['SCRIPT_NAME'] ?? '')
+    ));
+    if (
+        forced_password_change_enabled()
+        && $user['must_change_password']
+        && $currentPage !== 'change_password.php'
+    ) {
+        redirect('change_password.php');
+    }
 
     return $user;
 }

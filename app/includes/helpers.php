@@ -7,6 +7,11 @@ function h(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function password_meets_policy(string $password): bool
+{
+    return mb_strlen($password, 'UTF-8') >= 7 && strlen($password) <= 72;
+}
+
 function csrf_token(): string
 {
     if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {

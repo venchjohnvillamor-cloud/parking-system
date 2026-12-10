@@ -24,6 +24,19 @@ $dashboardStats = $dashboardStatement->fetch();
 if ($dashboardStats === false) {
     throw new RuntimeException('Unable to load the dashboard totals.');
 }
+$locationCardsQuery = $pdo->prepare(
+    "SELECT l.location_id, l.location_name, l.status,
+        COUNT(s.slot_id) AS total_slots,
+        COALESCE(SUM(CASE WHEN s.status <> 'Maintenance' THEN 1 ELSE 0 END), 0) AS usable_slots,
+        COALESCE(SUM(CASE WHEN s.status = 'Available' THEN 1 ELSE 0 END), 0) AS available_slots,
+        COALESCE(SUM(CASE WHEN s.status = 'Occupied' THEN 1 ELSE 0 END), 0) AS occupied_slots
+    FROM parking_locations AS l
+    LEFT JOIN parking_slots AS s ON s.location_id = l.location_id
+    GROUP BY l.location_id, l.location_name, l.status
+    ORDER BY l.location_name, l.location_id"
+);
+$locationCardsQuery->execute();
+$locationCards = $locationCardsQuery->fetchAll();
 $user = current_user();
 $pageTitle = 'Dashboard';
 $adminLayout = true;
@@ -57,6 +70,37 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
             <strong>₱<?= number_format((float) $dashboardStats['today_revenue'], 2) ?></strong>
             <small>Paid transactions only</small>
         </article>
+    </section>
+    <section class="admin-location-overview" aria-labelledby="location-capacity-heading">
+        <div class="section-title-row">
+            <div><p class="eyebrow">Multi-location overview</p><h2 id="location-capacity-heading">Location capacity</h2></div>
+            <a class="table-link" href="admin_locations.php">Manage locations</a>
+        </div>
+        <?php if ($locationCards === []): ?>
+            <div class="empty-state"><h3>No parking locations</h3><p>Create a location to see its capacity here.</p></div>
+        <?php else: ?>
+            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+                <?php foreach ($locationCards as $locationCard): ?>
+                    <?php
+                    $usableSlots = (int) $locationCard['usable_slots'];
+                    $occupancyPercent = $usableSlots > 0
+                        ? round((int) $locationCard['occupied_slots'] / $usableSlots * 100, 1)
+                        : 0.0;
+                    ?>
+                    <div class="col">
+                        <article class="admin-stat-card admin-location-stat-card h-100">
+                            <div class="admin-location-stat-heading">
+                                <strong><?= h((string) $locationCard['location_name']) ?></strong>
+                                <span class="location-status-badge location-status-badge--<?= strtolower((string) $locationCard['status']) ?>"><?= h((string) $locationCard['status']) ?></span>
+                            </div>
+                            <p><?= number_format((int) $locationCard['available_slots']) ?> available / <?= number_format((int) $locationCard['total_slots']) ?> total</p>
+                            <small><?= number_format($occupancyPercent, 1) ?>% occupied · <?= number_format((int) $locationCard['occupied_slots']) ?> of <?= number_format($usableSlots) ?> usable</small>
+                            <a class="table-link" href="admin_slots.php?location_id=<?= (int) $locationCard['location_id'] ?>">View location slots</a>
+                        </article>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </section>
     <?php if ((int) $dashboardStats['total_slots'] === 0 && (float) $dashboardStats['today_revenue'] === 0.0): ?>
         <div class="empty-state admin-empty-state">

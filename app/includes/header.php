@@ -44,14 +44,15 @@ if (
             <a class="admin-nav-item<?= $adminSection === 'dashboard' ? ' is-active' : '' ?>" href="admin.php"<?= $adminSection === 'dashboard' ? ' aria-current="page"' : '' ?>>Dashboard</a>
             <a class="admin-nav-item<?= $adminSection === 'locations' ? ' is-active' : '' ?>" href="admin_locations.php"<?= $adminSection === 'locations' ? ' aria-current="page"' : '' ?>>Parking Locations</a>
             <a class="admin-nav-item<?= $adminSection === 'slots' ? ' is-active' : '' ?>" href="admin_slots.php"<?= $adminSection === 'slots' ? ' aria-current="page"' : '' ?>>Parking Slots</a>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Vehicle Management <small>Later</small></span>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">QR Scanner <small>Later</small></span>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Reservations <small>Later</small></span>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Parking Sessions <small>Later</small></span>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Payments <small>Later</small></span>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Reports and Analytics <small>Later</small></span>
+            <a class="admin-nav-item<?= $adminSection === 'rates' ? ' is-active' : '' ?>" href="admin_rates.php"<?= $adminSection === 'rates' ? ' aria-current="page"' : '' ?>>Parking Rates</a>
+            <a class="admin-nav-item<?= $adminSection === 'vehicles' ? ' is-active' : '' ?>" href="admin_vehicles.php"<?= $adminSection === 'vehicles' ? ' aria-current="page"' : '' ?>>Vehicle Management</a>
+            <a class="admin-nav-item<?= $adminSection === 'scanner' ? ' is-active' : '' ?>" href="qr_scanner.php"<?= $adminSection === 'scanner' ? ' aria-current="page"' : '' ?>>QR Scanner</a>
+            <a class="admin-nav-item<?= $adminSection === 'reservations' ? ' is-active' : '' ?>" href="admin_reservations.php"<?= $adminSection === 'reservations' ? ' aria-current="page"' : '' ?>>Reservations</a>
+            <a class="admin-nav-item<?= $adminSection === 'sessions' ? ' is-active' : '' ?>" href="parking_sessions.php"<?= $adminSection === 'sessions' ? ' aria-current="page"' : '' ?>>Parking Sessions</a>
+            <a class="admin-nav-item<?= $adminSection === 'payments' ? ' is-active' : '' ?>" href="payments.php"<?= $adminSection === 'payments' ? ' aria-current="page"' : '' ?>>Payments</a>
+            <a class="admin-nav-item<?= $adminSection === 'analytics' ? ' is-active' : '' ?>" href="analytics.php"<?= $adminSection === 'analytics' ? ' aria-current="page"' : '' ?>>Reports and Analytics</a>
             <a class="admin-nav-item<?= $adminSection === 'users' ? ' is-active' : '' ?>" href="admin_staff.php"<?= $adminSection === 'users' ? ' aria-current="page"' : '' ?>>User Management</a>
-            <span class="admin-nav-item is-disabled" aria-disabled="true">Settings <small>Later</small></span>
+            <a class="admin-nav-item<?= $adminSection === 'settings' ? ' is-active' : '' ?>" href="admin_settings.php"<?= $adminSection === 'settings' ? ' aria-current="page"' : '' ?>>Settings</a>
         </nav>
         <div class="admin-sidebar-footer">
             <span class="admin-user-name"><?= h((string) $loggedInUser['name']) ?></span>
@@ -83,9 +84,17 @@ if (
     <nav class="site-nav" aria-label="Main navigation">
         <?php if ($loggedInUser !== null): ?>
             <?php if (($loggedInUser['role'] ?? '') === 'customer'): ?>
+                <a class="nav-link" href="reservations.php">Reservations</a>
+                <a class="nav-link" href="vehicles.php">My vehicles</a>
+                <a class="nav-link" href="payments.php">Payments</a>
                 <a class="nav-link" href="profile.php">Profile</a>
             <?php elseif (($loggedInUser['role'] ?? '') === 'admin'): ?>
                 <a class="nav-link" href="admin_staff.php">Attendants</a>
+            <?php elseif (($loggedInUser['role'] ?? '') === 'attendant'): ?>
+                <a class="nav-link" href="qr_scanner.php">QR Scanner</a>
+                <a class="nav-link" href="parking_sessions.php">Sessions</a>
+                <a class="nav-link" href="payments.php">Payments</a>
+                <a class="nav-link" href="admin_reservations.php">Reservations</a>
             <?php endif; ?>
             <span class="nav-greeting">Hi, <?= h((string) $loggedInUser['name']) ?></span>
             <form method="post" action="logout.php" class="nav-form">

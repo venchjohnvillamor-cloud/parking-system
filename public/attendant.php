@@ -14,11 +14,16 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         <div class="dashboard-heading">
             <p class="eyebrow">Attendant dashboard</p>
             <h1>Welcome, <?= h((string) $user['name']) ?>.</h1>
-            <p>Parking operations for attendants will be added in later steps.</p>
+            <p>Review customer reservations and their scheduled arrival windows.</p>
         </div>
         <div class="placeholder-card">
-            <h2>On-site parking operations</h2>
-            <p>QR scanning, entry and exit records, slot assignment, payments, and receipts will appear here.</p>
+            <h2>Reservation overview</h2>
+            <p>Check reservations and their current status before handling arrivals.</p>
+            <div class="dashboard-actions">
+                <a class="button button-primary" href="qr_scanner.php">Open QR scanner</a>
+                <a class="button button-secondary" href="parking_sessions.php">Parking sessions</a>
+                <a class="button button-secondary" href="admin_reservations.php">View reservations</a>
+            </div>
         </div>
     </section>
 </main>

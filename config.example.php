@@ -8,4 +8,8 @@ return [
         'password' => 'your-local-password',
         'charset' => 'utf8mb4',
     ],
+    'security' => [
+        'vehicle_qr_secret' => 'replace-with-a-unique-64-character-hex-secret',
+        'force_password_change' => false,
+    ],
 ];

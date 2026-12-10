@@ -27,7 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         && strlen($password) <= 72
     ) {
         $statement = $pdo->prepare(
-            'SELECT user_id, name, email, `password`, role FROM users WHERE email = :email LIMIT 1'
+            'SELECT user_id, name, email, `password`, role, must_change_password
+            FROM users WHERE email = :email LIMIT 1'
         );
         $statement->execute(['email' => $email]);
         $account = $statement->fetch();
@@ -44,8 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'name' => (string) $account['name'],
             'email' => (string) $account['email'],
             'role' => (string) $account['role'],
+            'must_change_password' => (int) $account['must_change_password'] === 1,
         ];
         csrf_token();
+        if (
+            forced_password_change_enabled()
+            && (int) $account['must_change_password'] === 1
+        ) {
+            redirect('change_password.php');
+        }
         redirect(dashboard_path((string) $account['role']));
     }
 
