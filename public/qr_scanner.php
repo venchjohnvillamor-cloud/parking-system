@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 $user = require_authenticated_user();
 if ($user['role'] === 'customer') {
     require_role('attendant');
 }
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'parking_sessions.php';
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'payments.php';
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'reservations.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'parking_sessions.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'payments.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'reservations.php';
 header('Cache-Control: no-store, private');
 
 $settings = load_parkwise_system_settings($pdo);
@@ -25,7 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = scan_attendant_qr_token(
             $pdo,
             post_string('qr_token'),
-            (int) $user['user_id']
+            (int) $user['user_id'],
+            $settings['reservation_early_arrival_minutes'],
+            $settings['reservation_grace_minutes']
         );
     } elseif ($action === 'confirm_entry') {
         $slotId = filter_var(post_string('slot_id'), FILTER_VALIDATE_INT, [
@@ -82,7 +84,7 @@ $serverCameraAvailable = $isHttps || $isLocalhost;
 $pageTitle = 'QR Scanner';
 $adminLayout = $user['role'] === 'admin';
 $adminSection = 'scanner';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <?php if ($adminLayout): ?>
 <main class="admin-page-content">
@@ -93,12 +95,12 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         <div class="dashboard-heading">
             <p class="eyebrow"><?= $adminLayout ? 'Admin · Parking operations' : 'Attendant · Parking operations' ?></p>
             <h1>Vehicle entry and exit</h1>
-            <p>Scan a vehicle or reservation QR for entry. At exit, scan the active session QR, record payment, and complete checkout.</p>
+            <p>Scan a vehicle or reservation QR at entry. At exit, scan the active session QR or the vehicle QR to open payment and complete checkout.</p>
         </div>
 
         <?php if ($result !== null): ?>
             <?php $resultOk = ($result['ok'] ?? false) === true; ?>
-            <div class="<?= $resultOk ? 'form-success' : 'form-error' ?>" role="<?= $resultOk ? 'status' : 'alert' ?>">
+            <div class="<?= $resultOk ? 'form-success' : 'form-error' ?> scanner-result<?= $resultOk ? ' scanner-result--valid' : ' scanner-result--invalid' ?>" role="<?= $resultOk ? 'status' : 'alert' ?>">
                 <p><?= h((string) ($result['message'] ?? 'The scan could not be processed.')) ?></p>
                 <?php if (isset($result['amount_received_cents'], $result['change_cents'], $result['payment_method'])): ?>
                     <p>Session #<?= (int) $result['session_id'] ?> ·
@@ -149,7 +151,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
 
         <section class="panel scanner-panel">
             <div class="scanner-section-heading">
-                <div><p class="eyebrow">Camera scan</p><h2>Scan a PARKWISE QR code</h2></div>
+                <div><p class="eyebrow">Camera scan</p><h2>Scan a ParkEase QR code</h2></div>
                 <span class="scanner-secure-badge"><?= $serverCameraAvailable ? 'Camera ready on secure origin' : 'Manual token entry available' ?></span>
             </div>
             <p class="scanner-camera-message" data-camera-message role="status">
@@ -159,7 +161,13 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     Allow camera access when prompted. If the camera is unavailable, enter the token manually below.
                 <?php endif; ?>
             </p>
-            <div id="qr-reader" class="scanner-reader" aria-label="QR camera reader"></div>
+            <div class="scanner-camera-frame">
+                <div id="qr-reader" class="scanner-reader" aria-label="QR camera reader"></div>
+                <span class="scanner-frame-corner scanner-frame-corner--tl" aria-hidden="true"></span>
+                <span class="scanner-frame-corner scanner-frame-corner--tr" aria-hidden="true"></span>
+                <span class="scanner-frame-corner scanner-frame-corner--bl" aria-hidden="true"></span>
+                <span class="scanner-frame-corner scanner-frame-corner--br" aria-hidden="true"></span>
+            </div>
             <button class="button button-secondary scanner-stop-button" type="button" data-stop-scanner hidden>Stop camera</button>
 
             <form method="post" action="qr_scanner.php" class="scanner-token-form" data-scanner-form>
@@ -218,4 +226,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
 </main>
 <script src="assets/js/vendor/html5-qrcode.min.js"></script>
 <script src="assets/js/qr-scanner.js" defer></script>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'system_settings.php';
 require_role('admin');
+
+$maxSlotsPerLocation = load_parkwise_system_settings($pdo)['max_slots_per_location'];
 
 function location_form_time_is_valid(string $time): bool
 {
@@ -26,10 +29,9 @@ $fields = [
     'opening_time' => '06:00',
     'closing_time' => '22:00',
     'status' => 'Active',
-    'latitude' => '',
-    'longitude' => '',
 ];
 $locationId = null;
+$locationSlotCount = 0;
 $formLoadFailed = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $postedLocationId = $_POST['location_id'] ?? null;
@@ -53,7 +55,9 @@ if ($idWasProvided) {
         $locationId = (int) $parsedLocationId;
         $locationQuery = $pdo->prepare(
             'SELECT location_name, location_code, address, parking_type,
-                opening_time, closing_time, status, latitude, longitude
+                opening_time, closing_time, status,
+                (SELECT COUNT(*) FROM parking_slots
+                 WHERE parking_slots.location_id = parking_locations.location_id) AS slot_count
             FROM parking_locations
             WHERE location_id = :location_id'
         );
@@ -62,14 +66,13 @@ if ($idWasProvided) {
         if ($location === false) {
             $errors[] = 'That location no longer exists. Return to the locations list.';
             $formLoadFailed = true;
-        } elseif ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        } else {
+            $locationSlotCount = (int) $location['slot_count'];
+        }
+        if ($location !== false && $_SERVER['REQUEST_METHOD'] !== 'POST') {
             foreach ($fields as $field => $default) {
                 if ($field === 'opening_time' || $field === 'closing_time') {
                     $fields[$field] = substr((string) $location[$field], 0, 5);
-                } elseif ($field === 'latitude' || $field === 'longitude') {
-                    $fields[$field] = $location[$field] === null
-                        ? ''
-                        : (string) $location[$field];
                 } else {
                     $fields[$field] = (string) $location[$field];
                 }
@@ -94,8 +97,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fields['opening_time'] = post_string('opening_time');
     $fields['closing_time'] = post_string('closing_time');
     $fields['status'] = post_string('status');
-    $fields['latitude'] = trim(post_string('latitude'));
-    $fields['longitude'] = trim(post_string('longitude'));
 
     if ($fields['location_name'] === '' || mb_strlen($fields['location_name']) > 150) {
         $errors[] = 'Enter a location name up to 150 characters.';
@@ -124,27 +125,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Choose Active or Inactive status.';
     }
 
-    $latitude = null;
-    $longitude = null;
-    if (($fields['latitude'] === '') !== ($fields['longitude'] === '')) {
-        $errors[] = 'Enter both coordinates, or leave both blank.';
-    } elseif ($fields['latitude'] !== '' && $fields['longitude'] !== '') {
-        if (
-            !is_numeric($fields['latitude'])
-            || !is_numeric($fields['longitude'])
-            || !is_finite((float) $fields['latitude'])
-            || !is_finite((float) $fields['longitude'])
-        ) {
-            $errors[] = 'Latitude and longitude must be valid numbers.';
-        } else {
-            $latitude = (float) $fields['latitude'];
-            $longitude = (float) $fields['longitude'];
-            if ($latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180) {
-                $errors[] = 'Latitude must be between -90 and 90, and longitude between -180 and 180.';
-            }
-        }
-    }
-
     if ($errors === [] && !$formLoadFailed) {
         try {
             $pdo->beginTransaction();
@@ -152,10 +132,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $statement = $pdo->prepare(
                     'INSERT INTO parking_locations (
                         location_name, location_code, address, parking_type,
-                        opening_time, closing_time, latitude, longitude, status
+                        opening_time, closing_time, status
                     ) VALUES (
                         :location_name, :location_code, :address, :parking_type,
-                        :opening_time, :closing_time, :latitude, :longitude, :status
+                        :opening_time, :closing_time, :status
                     )'
                 );
                 $statement->execute([
@@ -165,8 +145,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'parking_type' => $fields['parking_type'],
                     'opening_time' => $fields['opening_time'],
                     'closing_time' => $fields['closing_time'],
-                    'latitude' => $latitude,
-                    'longitude' => $longitude,
                     'status' => $fields['status'],
                 ]);
                 record_activity($pdo, (int) current_user()['user_id'], 'location_created');
@@ -189,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     SET location_name = :location_name, location_code = :location_code,
                         address = :address, parking_type = :parking_type,
                         opening_time = :opening_time, closing_time = :closing_time,
-                        latitude = :latitude, longitude = :longitude, status = :status
+                        status = :status
                     WHERE location_id = :location_id'
                 );
                 $statement->execute([
@@ -199,8 +177,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'parking_type' => $fields['parking_type'],
                     'opening_time' => $fields['opening_time'],
                     'closing_time' => $fields['closing_time'],
-                    'latitude' => $latitude,
-                    'longitude' => $longitude,
                     'status' => $fields['status'],
                     'location_id' => $locationId,
                 ]);
@@ -229,13 +205,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = $locationId === null ? 'Add Parking Location' : 'Edit Parking Location';
 $adminLayout = true;
 $adminSection = 'locations';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="admin-page-content">
     <section class="dashboard-heading">
         <p class="eyebrow">Admin · Locations</p>
         <h1><?= h($pageTitle) ?></h1>
-        <p>Update location details, operating hours, coordinates, and status.</p>
+        <p>Update location details, operating hours, and status.</p>
     </section>
 
     <?php if ($errors !== []): ?>
@@ -293,18 +269,6 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     </div>
                     <div class="col-12 col-md-4">
                         <div class="field">
-                            <label for="latitude">Latitude</label>
-                            <input id="latitude" name="latitude" type="number" step="any" min="-90" max="90" value="<?= h($fields['latitude']) ?>">
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="field">
-                            <label for="longitude">Longitude</label>
-                            <input id="longitude" name="longitude" type="number" step="any" min="-180" max="180" value="<?= h($fields['longitude']) ?>">
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="field">
                             <label for="status">Status</label>
                             <select id="status" name="status" required>
                                 <option value="Active"<?= $fields['status'] === 'Active' ? ' selected' : '' ?>>Active</option>
@@ -313,7 +277,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                         </div>
                     </div>
                 </div>
-                <p class="field-hint">Enter both coordinates or leave both blank. Location codes must be unique.</p>
+                <p class="field-hint">Location codes must be unique. Slot capacity: <?= $locationSlotCount ?> / <?= $maxSlotsPerLocation ?> slots.</p>
                 <div class="d-flex flex-wrap gap-2">
                     <button class="button button-primary" type="submit"><?= $locationId === null ? 'Add location' : 'Save changes' ?></button>
                     <a class="button button-secondary" href="admin_locations.php">Cancel</a>
@@ -324,4 +288,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         <a class="button button-secondary" href="admin_locations.php">Back to locations</a>
     <?php endif; ?>
 </main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

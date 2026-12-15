@@ -1,4 +1,4 @@
--- Apply once to an existing PARKWISE database before running the default
+-- Apply once to an existing ParkEase database before running the default
 -- test-user seeder. Back up the database first.
 USE parking_system;
 

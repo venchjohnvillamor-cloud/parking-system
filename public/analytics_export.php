@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('admin');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'analytics.php';
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'analytics_exports.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'analytics.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'analytics_exports.php';
 
 $range = analytics_range($_GET);
 if ($range['error'] !== null) {
@@ -20,7 +20,7 @@ if (!in_array($format, ['pdf', 'xlsx'], true)) {
 
 $report = analytics_report_data($pdo, $range);
 $dateLabel = $range['from']->format('Y-m-d') . '-to-' . $range['to']->format('Y-m-d');
-$fileBase = 'parkwise-report-' . $dateLabel;
+$fileBase = 'parkease-report-' . $dateLabel;
 header('Cache-Control: no-store, private');
 
 if ($format === 'pdf') {

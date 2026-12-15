@@ -1,6 +1,6 @@
-# PARKWISE
+# ParkEase
 
-PARKWISE is a PHP/MySQL parking-management system. It includes customer,
+ParkEase is a PHP/MySQL parking-management system. It includes customer,
 attendant, and admin roles; parking locations, slots, rates, vehicle QR codes,
 reservations, parking sessions, payments, and admin reporting.
 
@@ -8,12 +8,10 @@ reservations, parking sessions, payments, and admin reporting.
 
   admin_locations.php  Responsive admin location table and status actions
   admin_location_form.php  Add/edit location details
-  admin_slots.php      Admin slot management and lot layout editor
+  admin_slots.php      Admin slot management with filters and pagination
   assets/
-    css/app.css        Responsive PARKWISE styling
-    js/                Admin maps, QR printing, and scanner scripts
-  uploads/lots/        Validated, randomly named location images
-                       (uploaded pictures are git-ignored)
+    css/app.css        Responsive ParkEase styling
+    js/                QR, availability, and scanner scripts
   ...                  Authentication, profile, and role dashboard pages
 ```text
 app/
@@ -22,7 +20,7 @@ app/
   auth.php              Authentication and role helpers
   fees.php              Hourly parking fee calculation
   qr_tokens.php         Hashed permanent and temporary QR token helpers
-  system_settings.php   Reservation setting defaults and validation
+  system_settings.php   Reservation and capacity setting defaults and validation
   includes/
     header.php          Shared page header
     footer.php          Shared page footer
@@ -31,8 +29,9 @@ app/
   cli/create_admin.php  One-time local first-admin setup
   cli/seed_default_users.php  Local-only admin/attendant seed
   cli/expire_reservations.php  CLI reservation-expiry job
+  cli/trim_slots_to_limit.php  Safe location-capacity trim utility
 database/
-  schema.sql            PARKWISE's 11-table schema and sample records
+  schema.sql            ParkEase's 11-table schema and sample records
   migrations/
     parkwise_archive_legacy.sql
     parkwise_step4_rates_settings.sql
@@ -40,6 +39,8 @@ database/
     parkwise_step6_reservations.sql
     parkwise_step10_analytics.sql
     parkwise_step11_multilocation.sql
+    parkwise_step12_reservation_lifecycle.sql
+    parkwise_step13_remove_lot_maps_and_limit_slots.sql
     parkwise_default_test_accounts.sql
 app/
   analytics.php          Filtered analytics queries and date-range helpers
@@ -59,13 +60,11 @@ import `database/schema.sql`. It creates these tables:
 and `system_settings`.
 
 The script seeds three hourly rates (Motorcycle PHP 20, Car PHP 40, SUV/Van
-PHP 50) with `is_sample = 1`, three Davao sample locations, 230 available
-sample slots, and reservation settings (30-minute grace, 7-day window,
-60-minute cancellation cutoff). The sample locations include Open Lot,
-Shopping Center, and Multi-Level Building types; the building slots are split
-across three floors. City Public Parking has 50 slots, Commercial Area Parking
-has 80, and Central Parking Building has 100; each includes two PWD slots.
-Replace sample details and rates before using the system.
+PHP 50) with `is_sample = 1`, three Davao sample locations with 20 slots each,
+and reservation settings including a 20-slot-per-location default. The sample
+locations include Open Lot, Shopping Center, and Multi-Level Building types;
+the building's slots are split across three floors. Replace sample details and
+rates before using the system.
 
 ### Fresh XAMPP setup
 
@@ -103,8 +102,8 @@ Replace sample details and rates before using the system.
 7. For local-only default admin and attendant accounts, follow
    **Default test accounts** below. Do not use the test credentials outside
    local development.
-8. For existing PARKWISE databases, back up first and apply each applicable
-   migration once, in order (Steps 4, 5, 6, 8, 10, 11, then the
+8. For existing ParkEase databases, back up first and apply each applicable
+   migration once, in order (Steps 4, 5, 6, 8, 10, 11, 12, 13, then the
    `parkwise_default_test_accounts.sql` migration). Do not apply a migration
    to a database that has not yet been converted from the earlier schema.
 9. Run the local test suite from the project root:
@@ -113,15 +112,15 @@ Replace sample details and rates before using the system.
    & 'C:\xampp\php\php.exe' tests\run.php
    ```
 
-   See [tests/CHECKLIST.md](tests/CHECKLIST.md) for the role, authorization,
-   token, upload, and parking-flow security checks.
+   See [tests/CHECKLIST.md](tests/CHECKLIST.md) for role, authorization,
+   token, slot-capacity, and parking-flow checks.
 
 ### Existing database created from the earlier project
 
 Back up the database first. The archive migration preserves the previous
 `users`, `parking_slots`, `parking_rates`, and `bookings` tables by renaming
 them with a `legacy_` prefix. It does not merge old records into the new
-Parkwise model.
+ParkEase model.
 
 1. In phpMyAdmin, select `parking_system` and run
    `database/migrations/parkwise_archive_legacy.sql` once.
@@ -205,7 +204,7 @@ Run the seeder from the project root:
 ```
 
 New databases include `users.must_change_password` in `database/schema.sql`.
-For an existing PARKWISE database, back it up and apply
+For an existing ParkEase database, back it up and apply
 `database/migrations/parkwise_default_test_accounts.sql` once before running
 the seeder. The column defaults to `0`, so accounts created through normal
 registration, first-admin setup, or attendant management are not forced to
@@ -234,16 +233,36 @@ Analytics.
    location's status, capacity, and occupancy excluding Maintenance slots.
    The table becomes stacked rows on phones.
 2. Use **Add location** or **Edit** to set the name, code, address, parking
-   type, hours, coordinates, and status. This page no longer displays maps or
-   lot pictures or provides picture uploads; existing coordinate, image, and
-   slot-layout data remain stored.
+   type, operating hours, and status. Location pages are text-only; maps,
+   coordinates, pictures, uploads, and slot-position editing are not used.
 3. Open **View slots**, select a location, and add or edit slots. Slot numbers
-   are unique within a location; floor labels are optional. Slots referenced
-   by reservations or parking sessions cannot be deleted, preserving history.
-4. In the lot layout editor, select a slot and drag a rectangle on an available
-   lot picture to place and size it; a tap uses the displayed width and height.
-   Save the placement to store its center point and dimensions as percentages.
-   On small screens, use **Zoom picture** and scroll to place slots precisely.
+   are unique within a location; floor labels are optional. The page shows
+   total capacity, filters on the server, and paginates at 20 rows. Slots
+   referenced by reservations or parking sessions cannot be deleted.
+4. The default maximum is 20 slots per location, including Maintenance slots.
+   Change **Maximum slots per location** in **Settings** to a whole number
+   from 1 to 500. Add and bulk-add actions lock the location row and reject
+   requests that exceed the remaining capacity without partially inserting.
+   Bulk add skips existing slot numbers and is limited to 200 generated
+   numbers per submission.
+
+To safely reduce existing over-limit locations, first run a dry run and review
+each listed deletion or protected-location warning:
+
+```powershell
+& 'C:\xampp\php\php.exe' app\cli\trim_slots_to_limit.php --dry-run
+```
+
+The tool keeps slots with session or reservation history and slots marked
+Occupied or Reserved, then fills remaining capacity with the lowest natural
+slot numbers. If protected slots alone exceed the configured limit, the tool
+does not change that location. After reviewing the output, apply the plan:
+
+```powershell
+& 'C:\xampp\php\php.exe' app\cli\trim_slots_to_limit.php --apply
+```
+
+Each deletion is transactional per location and adds an `activity_logs` row.
 
 The location manager shows total and usable slot counts, occupancy excluding
 Maintenance slots, and revenue from paid payments attached to completed
@@ -252,12 +271,11 @@ hidden from customers and cannot receive new reservations or walk-in entries.
 Reservations are checked against the selected location's opening and closing
 times on the server.
 
-For an existing PARKWISE database, back it up and apply
+For an existing ParkEase database, back it up and apply
 `database/migrations/parkwise_step11_multilocation.sql` once after the earlier
-PARKWISE migrations. It preserves current locations, assigns them unique
-codes, adds the location metadata and nullable slot floors, and inserts the
-three sample locations and their slots. The `created_at` column already
-exists. Existing locations keep their coordinates and lot pictures.
+ParkEase migrations. It preserves current locations, assigns them unique
+codes, adds location metadata and nullable slot floors, and inserts the three
+sample locations and their 20-slot sets.
 
 To add the Davao City starter locations to your configured local database, run
 this from the project root:
@@ -266,16 +284,16 @@ this from the project root:
 C:\xampp\php\php.exe app\cli\seed_davao_locations.php
 ```
 
-Run it after the multi-location migration. The CLI seeder is safe to rerun: it
-skips location names that already exist and does not create slots. The pins are approximate property locations; verify
-parking access, capacity, and exact entrances with each site before accepting
-bookings. Coordinates are based on OpenStreetMap data © OpenStreetMap
-contributors, available under ODbL 1.0:
-[Davao Doctors Hospital Parking](https://www.openstreetmap.org/way/406237450),
-[SM City Davao](https://www.openstreetmap.org/way/28978622),
-[Gaisano Mall of Davao](https://www.openstreetmap.org/way/31756544),
-[Abreeza Ayala Business Park](https://www.openstreetmap.org/way/40565020), and
-[SM Lanang Premier](https://www.openstreetmap.org/way/1200041101).
+Run it after the multi-location and capacity migrations. It skips location
+names that already exist and fills each seeded location to 20 slots, subject
+to the configured maximum. Verify parking access, capacity, and operating
+hours with each site before accepting bookings.
+
+For an existing database already through Step 12, back it up and apply
+`database/migrations/parkwise_step13_remove_lot_maps_and_limit_slots.sql`.
+This drops obsolete location-coordinate/image and slot-position columns and
+inserts the 20-slot default. New databases already use the updated
+`database/schema.sql`.
 
 ## Step 4: Parking rates and reservation settings
 
@@ -294,10 +312,12 @@ The settings page stores these editable values in `system_settings`:
 - `cancellation_cutoff_minutes` (default 60): customers must cancel at least
   this many minutes before start; 0 permits cancellation any time before
   start, and -1 disallows customer cancellation after confirmation.
+- `max_slots_per_location` (default 20): whole-number cap from 1 to 500,
+  counting all statuses including Maintenance.
 
 The reservation rules are enforced by the reservation workflow in Step 6.
 
-For an existing PARKWISE database created before Step 4, back it up and run
+For an existing ParkEase database created before Step 4, back it up and run
 `database/migrations/parkwise_step4_rates_settings.sql` once. It adds the
 active-rate tracking, retains older rates as inactive, and inserts any
 missing defaults without replacing settings already saved. New databases get
@@ -310,9 +330,9 @@ To test the Step 4 pages:
    retained as inactive. Edit, deactivate, and reactivate rates, then confirm
    the statuses and amounts persist after refresh.
 2. Open **Settings**. Change each value and save. Try `1.5`, a negative
-   grace/window value, and `-2` for the cancellation cutoff; each must be
-   rejected with a field-specific whole-number message. Confirm `0` and
-   cancellation cutoff `-1` save successfully.
+   grace/window value, `-2` for the cancellation cutoff, and 0 or 501 for the
+   slot cap; each must be rejected with a field-specific whole-number message.
+   Confirm `0` and cancellation cutoff `-1` save successfully.
 3. In phpMyAdmin, verify the saved values and audit entries:
 
    ```sql
@@ -321,7 +341,8 @@ To test the Step 4 pages:
    WHERE setting_name IN (
        'reservation_grace_minutes',
        'reservation_window_days',
-       'cancellation_cutoff_minutes'
+       'cancellation_cutoff_minutes',
+       'max_slots_per_location'
    )
    ORDER BY setting_name;
 
@@ -361,9 +382,9 @@ placeholder as a live secret or share the value. The reusable
 expiring reservation or session token and accepts a single-use flag; it is
 provided for later workflow steps.
 
-For an existing PARKWISE database, back it up and run
+For an existing ParkEase database, back it up and run
 `database/migrations/parkwise_step5_vehicles_qr.sql` once, after any earlier
-PARKWISE migrations. New databases already include these fields and
+ParkEase migrations. New databases already include these fields and
 constraints in `database/schema.sql`.
 
 To test Step 5:
@@ -388,9 +409,9 @@ To test Step 5:
 
 ## Step 6: Reservations
 
-Customers reserve from **Reservations**. The map uses the selected lot
-picture, shows positioned slot labels/statuses, and falls back to the existing
-lot illustration. Availability is calculated for the chosen arrival time.
+Customers reserve from **Reservations**. A responsive, floor-grouped slot grid
+shows every slot with a text status; only available slots can be selected.
+Availability is calculated for the chosen arrival time.
 The grace period defines the reservation interval; the selected slot is
 locked inside a transaction before overlapping reservations are checked and
 the confirmed reservation QR token is generated. Only its hash is stored.
@@ -406,7 +427,7 @@ be run manually or scheduled with Windows Task Scheduler:
 & 'C:\xampp\php\php.exe' app\cli\expire_reservations.php
 ```
 
-For an existing database already on the Step 5 PARKWISE schema, back it up and
+For an existing database already on the Step 5 ParkEase schema, back it up and
 run `database/migrations/parkwise_step6_reservations.sql` once. It replaces
 the interval lookup index with one optimized for slot/status overlap checks.
 New databases already have that index in `database/schema.sql`. If you still
@@ -415,11 +436,11 @@ before applying Step 4, Step 5, and Step 6 migrations in order.
 
 To test Step 6:
 
-1. Sign in as a customer with at least one registered vehicle. Ensure the
-   desired slot has a saved position on the lot picture. Open **Reservations**,
-   select an arrival time, and confirm the map shows labels and text statuses.
-   Select an available slot and registered vehicle, then confirm. The
-   reservation should appear as Confirmed and show a QR code.
+1. Sign in as a customer with at least one registered vehicle. Open
+   **Reservations**, select an arrival time, and check the floor-grouped slot
+   grid. At desktop/tablet/phone widths it uses five/four/two columns. Select
+   an available slot and registered vehicle, then confirm. The reservation
+   should appear as Confirmed and show a QR code.
 2. Try to reserve the same slot for the same arrival window in a second
    customer account; it must be rejected. Try a different non-overlapping
    arrival window; it should be allowed. Refresh the reservation page, use
@@ -542,7 +563,7 @@ the project folder:
 composer install
 ```
 
-For an existing PARKWISE database, back it up and apply
+For an existing ParkEase database, back it up and apply
 `database/migrations/parkwise_step8_payments.sql` once. The migration backfills
 `amount_received` for prior payment rows and adds rate and attendant snapshots.
 New databases get these columns from `database/schema.sql`. No real payment
@@ -583,7 +604,7 @@ their full payment history from **Payments**.
 The JSON availability endpoint requires a customer session and sends private,
 non-cacheable responses. It returns slot labels and text statuses as well as
 counts, so status is not communicated by color alone. No database changes are
-required for Step 9; the current PARKWISE schema through Step 8 is required.
+required for Step 9; the current ParkEase schema through Step 8 is required.
 
 To check the customer-facing pages on a 360 px viewport, sign in as a customer
 and inspect the dashboard, My Vehicles, each vehicle QR page, Reservations,
@@ -610,7 +631,7 @@ Excel reports include the filtered revenue, occupancy, peak-hour, vehicle-type,
 and slot-utilization breakdowns. Excel also includes detailed Sessions and
 Paid Payments sheets.
 
-For an existing PARKWISE database with the Step 8 schema, back it up and run
+For an existing ParkEase database with the Step 8 schema, back it up and run
 `database/migrations/parkwise_step10_analytics.sql` once. It adds
 `is_test_data` flags and report indexes to `parking_sessions` and `payments`.
 New databases already include these fields in `database/schema.sql`. Do not
@@ -671,7 +692,8 @@ records:
 SELECT vehicle_type, hourly_rate, is_active, is_sample FROM parking_rates;
 SELECT setting_name, setting_value FROM system_settings;
 SELECT COUNT(*) AS slot_count FROM parking_slots;
-SELECT location_name, address, latitude, longitude FROM parking_locations;
+SELECT location_name, address, parking_type, opening_time, closing_time, status
+FROM parking_locations;
 ```
 
 `app/database.php` defines `database_connection()` rather than opening a

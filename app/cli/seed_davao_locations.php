@@ -8,7 +8,10 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'system_settings.php';
 
+$slotLimit = load_parkwise_system_settings($pdo)['max_slots_per_location'];
+$targetSlotCount = min(20, $slotLimit);
 $locations = [
     [
         'name' => 'Davao Doctors Hospital Parking',
@@ -17,8 +20,6 @@ $locations = [
         'type' => 'Hospital',
         'opening_time' => '00:00:00',
         'closing_time' => '23:59:59',
-        'latitude' => 7.0700974,
-        'longitude' => 125.6033999,
     ],
     [
         'name' => 'SM City Davao',
@@ -27,8 +28,6 @@ $locations = [
         'type' => 'Shopping Center',
         'opening_time' => '10:00:00',
         'closing_time' => '22:00:00',
-        'latitude' => 7.0487529,
-        'longitude' => 125.5888076,
     ],
     [
         'name' => 'Gaisano Mall of Davao',
@@ -37,8 +36,6 @@ $locations = [
         'type' => 'Shopping Center',
         'opening_time' => '10:00:00',
         'closing_time' => '21:00:00',
-        'latitude' => 7.0776251,
-        'longitude' => 125.6141467,
     ],
     [
         'name' => 'Abreeza Mall',
@@ -47,8 +44,6 @@ $locations = [
         'type' => 'Shopping Center',
         'opening_time' => '10:00:00',
         'closing_time' => '22:00:00',
-        'latitude' => 7.0912527,
-        'longitude' => 125.6118884,
     ],
     [
         'name' => 'SM Lanang Premier',
@@ -57,48 +52,74 @@ $locations = [
         'type' => 'Shopping Center',
         'opening_time' => '10:00:00',
         'closing_time' => '22:00:00',
-        'latitude' => 7.0989732,
-        'longitude' => 125.6307653,
     ],
 ];
 
 $find = $pdo->prepare(
     'SELECT location_id FROM parking_locations
     WHERE location_name = :location_name
-    LIMIT 1'
+    LIMIT 1
+    FOR UPDATE'
 );
 $insert = $pdo->prepare(
     'INSERT INTO parking_locations (
         location_name, location_code, address, parking_type,
-        opening_time, closing_time, latitude, longitude, status, is_sample_data
+        opening_time, closing_time, status, is_sample_data
     ) VALUES (
         :location_name, :location_code, :address, :parking_type,
-        :opening_time, :closing_time, :latitude, :longitude, \'Active\', 0
+        :opening_time, :closing_time, \'Active\', 0
     )'
+);
+$findSlots = $pdo->prepare(
+    'SELECT slot_number FROM parking_slots WHERE location_id = :location_id'
+);
+$insertSlot = $pdo->prepare(
+    "INSERT INTO parking_slots (location_id, slot_number, slot_type, status)
+    VALUES (:location_id, :slot_number, 'Regular', 'Available')"
 );
 
 $created = 0;
 $skipped = 0;
+$slotsCreated = 0;
 $pdo->beginTransaction();
 try {
     foreach ($locations as $location) {
         $find->execute(['location_name' => $location['name']]);
-        if ($find->fetchColumn() !== false) {
+        $locationId = $find->fetchColumn();
+        if ($locationId === false) {
+            $insert->execute([
+                'location_name' => $location['name'],
+                'location_code' => $location['code'],
+                'address' => $location['address'],
+                'parking_type' => $location['type'],
+                'opening_time' => $location['opening_time'],
+                'closing_time' => $location['closing_time'],
+            ]);
+            $locationId = (int) $pdo->lastInsertId();
+            $created++;
+        } else {
             $skipped++;
-            continue;
         }
 
-        $insert->execute([
-            'location_name' => $location['name'],
-            'location_code' => $location['code'],
-            'address' => $location['address'],
-            'parking_type' => $location['type'],
-            'opening_time' => $location['opening_time'],
-            'closing_time' => $location['closing_time'],
-            'latitude' => $location['latitude'],
-            'longitude' => $location['longitude'],
-        ]);
-        $created++;
+        $findSlots->execute(['location_id' => (int) $locationId]);
+        $existingNumbers = array_fill_keys(
+            array_map('strtoupper', $findSlots->fetchAll(PDO::FETCH_COLUMN)),
+            true
+        );
+        $slotCount = count($existingNumbers);
+        for ($number = 1; $number <= 20 && $slotCount < $targetSlotCount; $number++) {
+            $slotNumber = 'C-' . str_pad((string) $number, 2, '0', STR_PAD_LEFT);
+            if (isset($existingNumbers[$slotNumber])) {
+                continue;
+            }
+            $insertSlot->execute([
+                'location_id' => (int) $locationId,
+                'slot_number' => $slotNumber,
+            ]);
+            $existingNumbers[$slotNumber] = true;
+            $slotCount++;
+            $slotsCreated++;
+        }
     }
 
     $pdo->commit();
@@ -110,7 +131,8 @@ try {
 }
 
 fwrite(STDOUT, sprintf(
-    "Davao location seed complete: %d created, %d already present.\n",
+    "Davao location seed complete: %d locations created, %d already present; %d slots added.\n",
     $created,
-    $skipped
+    $skipped,
+    $slotsCreated
 ));

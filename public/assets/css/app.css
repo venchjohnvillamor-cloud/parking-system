@@ -1845,327 +1845,15 @@ h1 {
     }
 }
 
-.lot-overview-grid,
-.lot-settings-grid {
-    display: grid;
-    gap: 16px;
-    margin-bottom: 18px;
-}
-
-.lot-overview-grid .panel,
-.lot-settings-grid .panel,
-.lot-position-panel {
-    min-width: 0;
-    padding: 18px;
-}
-
-.lot-section-heading,
-.lot-position-heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 14px;
-    margin-bottom: 15px;
-}
-
-.lot-section-heading h2,
-.lot-position-heading h2,
-.lot-settings-card h2 {
-    margin: 0 0 5px;
-    font-size: 19px;
-}
-
-.lot-section-heading p:not(.eyebrow),
 .muted-copy {
     margin: 0;
     color: var(--muted);
     font-size: 12px;
 }
 
-.lot-section-heading .eyebrow,
-.lot-position-heading .eyebrow {
-    margin-bottom: 6px;
-}
-
-.lot-location-map {
-    position: relative;
-    z-index: 0;
-    width: 100%;
-    height: 260px;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 13px;
-    background: #e6ece8;
-}
-
-.lot-location-map .leaflet-control-attribution {
-    font-size: 9px;
-}
-
-.lot-location-unset {
-    min-height: 180px;
-    padding: 24px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 5px;
-    border: 1px dashed #cbd4ce;
-    border-radius: 13px;
-    background: #f7f8f6;
-}
-
-.lot-location-unset span,
-.lot-image-hint,
 .field-hint {
     color: var(--muted);
     font-size: 11px;
-}
-
-.lot-image-card .lot-section-heading {
-    align-items: center;
-}
-
-.lot-image-viewport {
-    width: 100%;
-    overflow: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--line);
-    border-radius: 13px;
-    background: #e9eee9;
-    -webkit-overflow-scrolling: touch;
-}
-
-.lot-image-canvas {
-    position: relative;
-    width: 100%;
-    min-width: 100%;
-    line-height: 0;
-    transition: width 180ms ease;
-}
-
-.lot-image-canvas > img {
-    display: block;
-    width: 100%;
-    height: auto;
-}
-
-.lot-image-viewport.is-zoomed .lot-image-canvas {
-    width: max(100%, 980px);
-}
-
-.lot-slot-marker {
-    position: absolute;
-    z-index: 2;
-    min-width: 48px;
-    min-height: 30px;
-    transform: translate(-50%, -50%);
-    border: 2px solid #2f755f;
-    border-radius: 7px;
-    background: rgba(224, 242, 232, 0.9);
-    color: #174e3c;
-    line-height: 1.15;
-    cursor: pointer;
-}
-
-.lot-slot-marker--reserved {
-    border-color: #b9852f;
-    background: rgba(255, 242, 210, 0.92);
-    color: #715013;
-}
-
-.lot-slot-marker--occupied {
-    border-color: #bb5947;
-    background: rgba(255, 229, 223, 0.93);
-    color: #873e31;
-}
-
-.lot-slot-marker > summary {
-    min-height: 27px;
-    padding: 3px 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    list-style: none;
-    text-align: center;
-}
-
-.lot-slot-marker > summary::-webkit-details-marker {
-    display: none;
-}
-
-.lot-slot-marker > summary strong {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: 10px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.lot-slot-marker > summary span {
-    font-size: 8px;
-    font-weight: 800;
-}
-
-.lot-slot-detail {
-    position: absolute;
-    z-index: 4;
-    top: calc(100% + 6px);
-    left: 50%;
-    width: max-content;
-    max-width: min(230px, 70vw);
-    padding: 11px;
-    display: grid;
-    gap: 3px;
-    transform: translateX(-50%);
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    background: #fff;
-    box-shadow: var(--shadow);
-    color: var(--ink);
-    line-height: 1.4;
-}
-
-.lot-slot-detail > span {
-    color: var(--muted);
-    font-size: 10px;
-}
-
-.lot-slot-detail .button {
-    margin-top: 5px;
-}
-
-.lot-image-hint {
-    margin: 9px 0 0;
-}
-
-.lot-settings-card .field {
-    margin-bottom: 12px;
-}
-
-.lot-coordinate-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-}
-
-.lot-settings-card .field-hint {
-    display: block;
-    margin: -4px 0 13px;
-}
-
-.lot-admin-preview {
-    width: 100%;
-    max-height: 220px;
-    margin-bottom: 12px;
-    display: block;
-    object-fit: contain;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #e9eee9;
-}
-
-.lot-position-panel {
-    margin: 0 0 20px;
-}
-
-.lot-position-heading {
-    align-items: center;
-}
-
-.lot-position-heading .muted-copy {
-    max-width: 650px;
-}
-
-.lot-editor-marker {
-    position: absolute;
-    z-index: 3;
-    min-width: 44px;
-    min-height: 28px;
-    transform: translate(-50%, -50%);
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    border: 2px solid #2f755f;
-    border-radius: 6px;
-    background: rgba(47, 117, 95, 0.75);
-    color: #fff;
-    font-size: 10px;
-    font-weight: 800;
-    line-height: 1.1;
-    text-align: center;
-    pointer-events: none;
-}
-
-.lot-editor-marker.is-selected {
-    z-index: 4;
-    border-color: var(--accent-dark);
-    background: rgba(200, 106, 69, 0.82);
-}
-
-.lot-position-controls {
-    margin-top: 15px;
-}
-
-.lot-position-form {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    align-items: end;
-}
-
-.lot-position-form .field {
-    margin-bottom: 0;
-}
-
-.lot-position-slot {
-    grid-column: 1 / -1;
-}
-
-.lot-position-form .button {
-    grid-column: 1 / -1;
-}
-
-.lot-clear-position-form {
-    margin-top: 9px;
-}
-
-.lot-clear-position-form .text-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-@media (min-width: 700px) {
-    .lot-overview-grid,
-    .lot-settings-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 18px;
-        margin-bottom: 22px;
-    }
-
-    .lot-overview-grid .panel,
-    .lot-settings-grid .panel,
-    .lot-position-panel {
-        padding: 24px;
-        border-radius: 18px;
-    }
-
-    .lot-location-map {
-        height: 330px;
-    }
-
-    .lot-position-form {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .lot-position-slot {
-        grid-column: span 2;
-    }
-
-    .lot-position-form .button {
-        grid-column: span 2;
-    }
 }
 
 .admin-page {
@@ -2701,57 +2389,6 @@ a.admin-nav-item:hover,
     cursor: pointer;
 }
 
-.admin-location-map {
-    width: 100%;
-    height: 230px;
-    margin: 13px 0 8px;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #e8eeea;
-}
-
-.admin-map-note {
-    margin: 0;
-    color: var(--muted);
-    font-size: 10px;
-}
-
-.admin-map-directions {
-    display: inline-flex;
-    margin-top: 5px;
-    color: var(--accent-dark);
-    font-size: 11px;
-    font-weight: 800;
-    text-decoration: none;
-}
-
-.admin-lot-preview {
-    width: 100%;
-    max-height: 250px;
-    display: block;
-    object-fit: contain;
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    background: #e9eee9;
-}
-
-.admin-lot-image-form {
-    margin-top: 15px;
-    padding-top: 14px;
-    border-top: 1px solid var(--line);
-}
-
-.admin-lot-image-form input[type="file"] {
-    width: 100%;
-    font: inherit;
-    font-size: 11px;
-}
-
-.admin-lot-image-form .button {
-    margin-top: 10px;
-}
-
 .reservation-filter,
 .reservation-admin-filter {
     margin-bottom: 20px;
@@ -2765,99 +2402,21 @@ a.admin-nav-item:hover,
     margin: 0;
 }
 
-.reservation-lot-panel {
+.reservation-location-panel {
     margin-bottom: 20px;
     padding: 18px;
 }
 
-.reservation-lot-panel .section-title-row {
+.reservation-location-panel .section-title-row {
     align-items: flex-end;
     margin-bottom: 14px;
 }
 
-.reservation-lot-panel .section-title-row h2 {
+.reservation-location-panel .section-title-row h2 {
     margin: 0;
 }
 
-.reservation-lot-viewport {
-    width: 100%;
-    overflow: auto;
-    border-radius: 14px;
-    background: #e7eee8;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
-.reservation-lot-canvas {
-    position: relative;
-    width: 100%;
-    min-width: 580px;
-    overflow: hidden;
-}
-
-.reservation-lot-canvas > img {
-    display: block;
-    width: 100%;
-    height: auto;
-}
-
-.reservation-map-slot {
-    position: absolute;
-    z-index: 1;
-    min-width: 38px;
-    padding: 2px 3px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    border: 2px solid rgba(255, 255, 255, 0.94);
-    border-radius: 5px;
-    color: #173c2f;
-    font-size: clamp(7px, 1.15vw, 11px);
-    line-height: 1.15;
-    text-align: center;
-    text-decoration: none;
-    transform: translate(-50%, -50%);
-}
-
-.reservation-map-slot strong {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.reservation-map-slot span {
-    font-size: 0.85em;
-}
-
-.reservation-map-slot--available {
-    background: rgba(192, 230, 202, 0.96);
-}
-
-.reservation-map-slot--available:hover,
-.reservation-map-slot--available:focus-visible {
-    z-index: 2;
-    outline: 3px solid var(--ink);
-    outline-offset: 1px;
-}
-
-.reservation-map-slot--reserved {
-    background: rgba(245, 220, 159, 0.96);
-    color: #604813;
-}
-
-.reservation-map-slot--occupied {
-    background: rgba(235, 174, 157, 0.96);
-    color: #602a21;
-}
-
-.reservation-map-slot--maintenance {
-    background: rgba(210, 216, 215, 0.97);
-    color: #424e52;
-}
-
-.reservation-map-legend {
+.reservation-slot-legend {
     margin: 14px 0;
     display: flex;
     flex-wrap: wrap;
@@ -2866,7 +2425,7 @@ a.admin-nav-item:hover,
     font-size: 11px;
 }
 
-.reservation-map-legend > span {
+.reservation-slot-legend > span {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -2893,30 +2452,6 @@ a.admin-nav-item:hover,
 
 .reservation-legend-dot.is-maintenance {
     background: #d2d8d7;
-}
-
-.reservation-slot-list {
-    display: grid;
-    gap: 7px;
-}
-
-.reservation-slot-row {
-    min-height: 46px;
-    padding: 8px 10px;
-    display: grid;
-    grid-template-columns: minmax(64px, 1fr) 1fr auto auto;
-    align-items: center;
-    gap: 8px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-}
-
-.reservation-slot-row > span {
-    color: var(--ink-soft);
-}
-
-.reservation-status-label {
-    font-weight: 800;
 }
 
 .reservation-create-panel {
@@ -3246,13 +2781,8 @@ a.admin-nav-item:hover,
         width: fit-content;
     }
 
-    .reservation-lot-panel {
+    .reservation-location-panel {
         padding: 22px;
-    }
-
-    .reservation-slot-list {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 18px;
     }
 
     .reservation-qr-panel {
@@ -3545,137 +3075,6 @@ a.admin-nav-item:hover,
     font-size: 10px;
 }
 
-.lot-editor-canvas {
-    position: relative;
-    width: 100%;
-    line-height: 0;
-    user-select: none;
-}
-
-.lot-editor-canvas.is-placement-mode {
-    touch-action: none;
-    cursor: crosshair;
-}
-
-.lot-editor-canvas > img {
-    width: 100%;
-    height: auto;
-    display: block;
-}
-
-.lot-editor-marker {
-    position: absolute;
-    z-index: 2;
-    min-width: 0;
-    min-height: 0;
-    padding: 2px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    transform: translate(-50%, -50%);
-    border: 2px solid #2f755f;
-    border-radius: 5px;
-    background: rgba(224, 242, 232, 0.92);
-    color: #174e3c;
-    line-height: 1.05;
-    text-align: center;
-    pointer-events: none;
-}
-
-.lot-editor-marker strong {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: clamp(7px, 1.4vw, 11px);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.lot-editor-marker span {
-    font-size: clamp(6px, 1.1vw, 9px);
-    font-weight: 800;
-}
-
-.lot-editor-marker--occupied {
-    border-color: #bb5947;
-    background: rgba(255, 229, 223, 0.94);
-    color: #873e31;
-}
-
-.lot-editor-marker--reserved {
-    border-color: #b9852f;
-    background: rgba(255, 242, 210, 0.94);
-    color: #715013;
-}
-
-.lot-editor-marker--maintenance {
-    border-color: #78868e;
-    background: rgba(232, 237, 239, 0.95);
-    color: #526371;
-}
-
-.lot-editor-marker--selected,
-.lot-editor-marker--draft {
-    z-index: 4;
-    border-color: var(--accent-dark);
-    background: rgba(200, 106, 69, 0.84);
-    color: #fff;
-}
-
-.lot-placement-viewport {
-    width: 100%;
-    overflow: auto;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #e9eee9;
-    -webkit-overflow-scrolling: touch;
-}
-
-.lot-placement-viewport.is-zoomed .lot-editor-canvas {
-    width: max(100%, 900px);
-}
-
-.lot-placement-tools {
-    margin-top: 14px;
-}
-
-.lot-placement-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 10px;
-}
-
-.lot-placement-fields .field input,
-.lot-placement-fields .field select {
-    min-height: 43px;
-}
-
-.lot-status-label {
-    display: inline-flex;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: #e5f1e9;
-    color: #276247;
-    font-size: 9px;
-    font-weight: 800;
-}
-
-.lot-status-label--occupied {
-    background: #fae7e2;
-    color: #963f30;
-}
-
-.lot-status-label--reserved {
-    background: #fff1d2;
-    color: #775514;
-}
-
-.lot-status-label--maintenance {
-    background: #e9edef;
-    color: #526371;
-}
-
 .admin-sidebar-backdrop {
     display: none;
 }
@@ -3707,10 +3106,6 @@ a.admin-nav-item:hover,
         padding: 25px;
     }
 
-    .admin-location-map {
-        height: 260px;
-    }
-
     .admin-slot-form {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -3719,14 +3114,6 @@ a.admin-nav-item:hover,
         grid-column: 1 / -1;
     }
 
-    .lot-placement-fields {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        align-items: end;
-    }
-
-    .lot-placement-fields .lot-placement-slot {
-        grid-column: span 2;
-    }
 }
 
 @media (max-width: 899px) {
@@ -3808,6 +3195,601 @@ a.admin-nav-item:hover,
     .admin-stat-card {
         min-height: 112px;
         padding: 13px;
+    }
+}
+
+.slots-toolbar {
+    margin-bottom: 17px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+}
+
+.slots-toolbar h1 {
+    margin: 0;
+    color: #1d302d;
+    font-size: clamp(24px, 3vw, 30px);
+    font-weight: 750;
+    letter-spacing: -1.1px;
+    line-height: 1.15;
+}
+
+.slots-location-switcher {
+    width: min(230px, 100%);
+}
+
+.slots-toolbar .form-select,
+.slot-filters .form-control,
+.slot-filters .form-select {
+    min-height: 36px;
+    border-color: #dce4de;
+    border-radius: 7px;
+    background-color: #fff;
+    color: #263c36;
+    font-size: 12px;
+    box-shadow: none;
+}
+
+.slots-toolbar .form-select:focus,
+.slot-filters .form-control:focus,
+.slot-filters .form-select:focus {
+    border-color: #709b86;
+    box-shadow: 0 0 0 3px rgba(47, 117, 95, 0.1);
+}
+
+.slots-toolbar-actions {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.slots-toolbar .btn,
+.slot-filters .btn,
+.slot-dialog .btn,
+.slot-row-actions .btn,
+.slot-pagination .btn {
+    min-height: 35px;
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: none;
+}
+
+.slots-toolbar .btn-success,
+.slot-filters .btn-success,
+.slot-dialog .btn-success {
+    border-color: var(--green);
+    background: var(--green);
+}
+
+.slots-toolbar .btn-success:hover,
+.slot-filters .btn-success:hover,
+.slot-dialog .btn-success:hover {
+    border-color: #245c4b;
+    background: #245c4b;
+}
+
+.slots-toolbar .btn-outline-success {
+    border-color: #cbd9d0;
+    color: #28664f;
+}
+
+.slots-toolbar .btn-outline-success:hover {
+    border-color: #cbd9d0;
+    background: #eff5f0;
+    color: #245c4b;
+}
+
+.slots-notice {
+    margin-bottom: 12px;
+    padding: 10px 13px;
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.slot-summary-chips {
+    margin-bottom: 14px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow: hidden;
+    border: 1px solid #e0e7e1;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.slot-summary-chip {
+    min-width: 0;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    border: 0;
+    border-right: 1px solid #edf0ed;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.slot-summary-chip:last-child {
+    border-right: 0;
+}
+
+.slot-summary-chip span {
+    color: #687871;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+}
+
+.slot-summary-chip strong {
+    color: #213832;
+    font-size: 20px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.6px;
+    line-height: 1.2;
+}
+
+.slot-summary-chip--available strong {
+    color: var(--green);
+}
+
+.slot-summary-chip--occupied strong {
+    color: #963f30;
+}
+
+.slot-summary-chip--reserved strong {
+    color: #775514;
+}
+
+.slot-summary-chip--maintenance strong {
+    color: #526371;
+}
+
+.admin-card.slot-table-panel {
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #e0e7e1;
+    border-radius: 11px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(28, 47, 57, 0.035);
+}
+
+.slot-table-heading {
+    padding: 15px 17px 11px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.slot-table-heading h2 {
+    margin: 0 0 3px;
+    color: #20352f;
+    font-size: 16px;
+    font-weight: 750;
+    letter-spacing: -0.3px;
+}
+
+.slot-table-heading span {
+    color: #76847d;
+    font-size: 11px;
+}
+
+.slot-filters {
+    margin: 0;
+    padding: 10px 17px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
+    align-items: end;
+    gap: 8px;
+    border-top: 1px solid #edf0ed;
+    border-bottom: 1px solid #e8ede9;
+    background: #f8faf8;
+}
+
+.slot-filters .btn {
+    min-height: 36px;
+    white-space: nowrap;
+}
+
+.slot-table-wrap {
+    max-height: min(66vh, 680px);
+    overflow: auto;
+    border: 0;
+}
+
+.slot-table {
+    min-width: 0;
+    margin: 0;
+    color: #30423b;
+    font-size: 12px;
+}
+
+.slot-table > :not(caption) > * > * {
+    padding: 10px 17px;
+}
+
+.slot-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    border-bottom: 1px solid #e7ece8;
+    background: #f8faf8;
+    color: #718078;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.slot-table tbody tr {
+    transition: background-color 120ms ease;
+}
+
+.slot-table tbody tr:hover {
+    background: #f7faf7;
+}
+
+.slot-table tbody td {
+    border-color: #eef1ee;
+}
+
+.slot-table td strong {
+    color: #20352f;
+    font-size: 12px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.slot-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #326d54;
+    font-size: 11px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.slot-status-badge::before {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: #4a9a70;
+    content: "";
+}
+
+.slot-status-badge--occupied {
+    color: #a44738;
+}
+
+.slot-status-badge--occupied::before {
+    background: #c35c4b;
+}
+
+.slot-status-badge--reserved {
+    color: #8a641c;
+}
+
+.slot-status-badge--reserved::before {
+    background: #c09235;
+}
+
+.slot-status-badge--maintenance {
+    color: #66716e;
+}
+
+.slot-status-badge--maintenance::before {
+    background: #8a9691;
+}
+
+.slot-row-actions {
+    min-width: 120px;
+    white-space: nowrap;
+}
+
+.slot-row-actions .btn {
+    min-width: 0;
+    min-height: 28px;
+    padding: 4px 8px;
+    border-color: transparent;
+    font-size: 11px;
+}
+
+.slot-row-actions .btn-outline-secondary {
+    color: #426d5a;
+}
+
+.slot-row-actions .btn-outline-secondary:hover {
+    border-color: #dce8df;
+    background: #eff5f0;
+    color: #285d46;
+}
+
+.slot-row-actions .btn-outline-danger {
+    color: #9b5b51;
+}
+
+.slot-row-actions .btn-outline-danger:hover {
+    border-color: #f0dfdc;
+    background: #fbf2f0;
+    color: #923f34;
+}
+
+.slot-pagination {
+    padding: 10px 17px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-top: 1px solid #e8ede9;
+    color: #76847d;
+    font-size: 11px;
+}
+
+.slot-pagination > div {
+    display: flex;
+    gap: 6px;
+}
+
+.slot-pagination .btn {
+    min-height: 31px;
+    padding: 5px 10px;
+}
+
+.slot-dialog {
+    width: min(540px, calc(100% - 24px));
+    max-width: none;
+    max-height: min(90vh, 720px);
+    padding: 18px;
+    overflow: auto;
+    border: 1px solid #dfe7e1;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 18px 54px rgba(17, 33, 45, 0.2);
+}
+
+.slot-dialog::backdrop {
+    background: rgba(17, 33, 45, 0.48);
+    backdrop-filter: blur(2px);
+}
+
+.slot-dialog-heading {
+    margin-bottom: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.slot-dialog-heading h2 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: -0.3px;
+}
+
+.slot-dialog-close {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: #f1f4f1;
+    color: var(--ink-soft);
+    font-size: 20px;
+    line-height: 1;
+}
+
+.slot-dialog-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.slot-dialog-grid .form-label {
+    margin-bottom: 4px;
+    color: #52645c;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.slot-dialog .form-control,
+.slot-dialog .form-select {
+    min-height: 34px;
+    border-color: #dce4de;
+    border-radius: 7px;
+    font-size: 12px;
+    box-shadow: none;
+}
+
+.slot-dialog .form-control:focus,
+.slot-dialog .form-select:focus {
+    border-color: #709b86;
+    box-shadow: 0 0 0 3px rgba(47, 117, 95, 0.1);
+}
+
+.slot-dialog-actions {
+    margin-top: 15px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 7px;
+}
+
+.slot-dialog .alert {
+    font-size: 11px;
+}
+
+.bulk-preview {
+    margin: 11px 0 4px;
+    padding: 8px 10px;
+    border: 1px solid #e0eae2;
+    border-radius: 7px;
+    background: #f7faf7;
+    color: #2f755f;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.slot-dialog .field-hint {
+    margin: 4px 0 0;
+}
+
+.slot-remove-dialog > p {
+    margin: 0 0 8px;
+    color: var(--ink-soft);
+    font-size: 12px;
+}
+
+.slot-remove-dialog #remove-reasons:not([hidden]) {
+    display: block;
+}
+
+@media (max-width: 767.98px) {
+    .slots-toolbar {
+        align-items: flex-start;
+    }
+
+    .slots-toolbar h1 {
+        width: 100%;
+    }
+
+    .slots-location-switcher {
+        flex: 1 1 180px;
+        width: auto;
+    }
+
+    .slots-toolbar-actions {
+        margin-left: 0;
+    }
+
+    .slot-summary-chip {
+        padding: 9px 11px;
+    }
+
+    .slot-summary-chips {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .slot-summary-chip:nth-child(3) {
+        border-right: 0;
+    }
+
+    .slot-summary-chip:nth-child(4) {
+        border-top: 1px solid #edf0ed;
+    }
+
+    .slot-summary-chip:nth-child(5) {
+        border-top: 1px solid #edf0ed;
+        border-right: 0;
+    }
+
+    .slot-table-heading {
+        padding: 13px 13px 10px;
+    }
+
+    .slot-filters {
+        padding: 10px 13px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .slot-filters .btn {
+        width: 100%;
+    }
+
+    .slot-table-wrap {
+        max-height: min(68vh, 700px);
+        overflow: auto;
+        border: 0;
+    }
+
+    .admin-card.slot-table-panel {
+        padding: 0;
+    }
+
+    .slot-table,
+    .slot-table tbody {
+        width: 100%;
+        display: block;
+    }
+
+    .slot-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .slot-table tbody {
+        display: grid;
+        gap: 8px;
+    }
+
+    .slot-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 5px 16px rgba(28, 47, 57, 0.035);
+    }
+
+    .slot-table tbody td {
+        min-width: 0;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border: 0;
+        border-bottom: 1px solid #eef1ee;
+        font-size: 11px;
+    }
+
+    .slot-table tbody td::before {
+        content: attr(data-label);
+        color: var(--ink-soft);
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .slot-table tbody td.slot-row-actions {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+        border-bottom: 0;
+    }
+
+    .slot-table tbody td.slot-row-actions::before {
+        margin-right: auto;
+    }
+}
+
+@media (max-width: 420px) {
+    .admin-card.slot-table-panel {
+        padding: 0;
+    }
+
+    .slot-dialog-grid {
+        gap: 8px;
+    }
+
+    .slot-dialog {
+        padding: 14px;
     }
 
     .admin-form-panel,

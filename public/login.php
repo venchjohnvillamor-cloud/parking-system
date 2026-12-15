@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 
 if (current_user() !== null) {
     redirect_to_dashboard();
@@ -66,37 +66,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pageTitle = 'Log in';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+$authHeroEyebrow = 'Welcome back';
+$authHeroCopy = 'Find a spot, manage your reservations, and get moving.';
+$authCardHeading = 'Welcome back';
+$authCardSubtitle = 'Log in to manage your parking';
+ob_start();
 ?>
-<main class="page-shell">
-    <section class="auth-layout">
-        <div class="intro">
-            <p class="eyebrow">Welcome back</p>
-            <h1>Your parking, all in one place.</h1>
-            <p class="intro-copy">Sign in to continue to your PARKWISE dashboard.</p>
-            <div class="trust-note"><span class="trust-dot" aria-hidden="true"></span>Your account, ready when you are.</div>
+<?php if ($error !== ''): ?>
+    <div class="auth-alert" role="alert" aria-live="polite">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 8v4m0 4h.01"/>
+        </svg>
+        <p><?= h($error) ?></p>
+    </div>
+<?php endif; ?>
+<form class="auth-form" method="post" action="login.php" data-auth-form>
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <div class="auth-field">
+        <label for="email">Email address</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"/>
+                <path d="m3 7 9 6 9-6"/>
+            </svg>
+            <input id="email" name="email" type="email" maxlength="190" autocomplete="username" value="<?= h($email) ?>" required>
         </div>
-        <div class="panel form-panel">
-            <p class="eyebrow">Good to see you again</p>
-            <h2>Log in to PARKWISE</h2>
-            <p class="form-subtitle">Enter the email and password for your account.</p>
-            <?php if ($error !== ''): ?>
-                <div class="form-error" role="alert"><p><?= h($error) ?></p></div>
-            <?php endif; ?>
-            <form method="post" action="login.php">
-                <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-                <div class="field">
-                    <label for="email">Email address</label>
-                    <input id="email" name="email" type="email" maxlength="190" autocomplete="username" value="<?= h($email) ?>" required>
-                </div>
-                <div class="field">
-                    <label for="password">Password</label>
-                    <input id="password" name="password" type="password" autocomplete="current-password" required>
-                </div>
-                <button class="button button-primary button-full" type="submit">Log in</button>
-            </form>
-            <p class="form-switch">New to PARKWISE? <a href="register.php">Create a customer account</a></p>
+    </div>
+    <div class="auth-field">
+        <label for="password">Password</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="2"/>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
+            </svg>
+            <input id="password" name="password" type="password" autocomplete="current-password" required>
         </div>
-    </section>
-</main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+    </div>
+    <button class="auth-submit" type="submit" data-auth-submit>
+        <span>Log in</span>
+        <span class="auth-spinner" aria-hidden="true"></span>
+    </button>
+</form>
+<p class="auth-switch">New to ParkEase? <a href="register.php">Create a customer account</a></p>
+<?php
+$authFormMarkup = ob_get_clean();
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'auth_layout.php';
+?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

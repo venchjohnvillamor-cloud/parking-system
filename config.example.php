@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'app' => [
+        'env' => 'local',
+        'base_url' => '/parking-system/public',
+    ],
     'database' => [
         'host' => '127.0.0.1',
         'name' => 'parking_system',

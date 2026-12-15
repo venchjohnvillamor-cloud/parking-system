@@ -32,7 +32,7 @@ function render_analytics_pdf(array $report, array $range): string
         ENT_QUOTES | ENT_SUBSTITUTE,
         'UTF-8'
     );
-    $html = '<h1>PARKWISE Analytics Report</h1>'
+    $html = '<h1>ParkEase Analytics Report</h1>'
         . '<p>Period: ' . $escape($dateLabel) . '<br>'
         . 'Test data: ' . (!empty($range['include_test_data']) ? 'Included' : 'Excluded') . '</p>'
         . '<h2>Summary</h2><table border="1" cellpadding="5">'
@@ -89,9 +89,9 @@ function render_analytics_pdf(array $report, array $range): string
     $html .= '</table><p>Detailed session and paid-payment records are included in the Excel export.</p>';
 
     $pdf = new TCPDF('P', 'mm', 'A4', true, 'UTF-8', false);
-    $pdf->SetCreator('PARKWISE');
-    $pdf->SetAuthor('PARKWISE');
-    $pdf->SetTitle('PARKWISE Analytics Report');
+    $pdf->SetCreator('ParkEase');
+    $pdf->SetAuthor('ParkEase');
+    $pdf->SetTitle('ParkEase Analytics Report');
     $pdf->SetPrintHeader(false);
     $pdf->SetPrintFooter(false);
     $pdf->SetMargins(15, 15, 15);
@@ -149,7 +149,7 @@ function render_analytics_excel(array $report, array $records, array $range): st
     $summarySheet = $spreadsheet->getActiveSheet();
     $summarySheet->setTitle('Summary');
     $summaryRows = [
-        ['PARKWISE Analytics Report', ''],
+        ['ParkEase Analytics Report', ''],
         ['Period', $dateLabel],
         ['Seeded test data', !empty($range['include_test_data']) ? 'Included' : 'Excluded'],
         ['Paid revenue (PHP)', (float) $report['paid_revenue']],

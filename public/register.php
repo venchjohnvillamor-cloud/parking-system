@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 
 if (current_user() !== null) {
     redirect_to_dashboard();
@@ -85,48 +85,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pageTitle = 'Create customer account';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+$authHeroEyebrow = 'Welcome to ParkEase';
+$authHeroCopy = 'Reserve a spot, keep vehicle details close, and enjoy a smoother arrival.';
+$authCardHeading = 'Create your account';
+$authCardSubtitle = 'Sign up to manage your parking';
+ob_start();
 ?>
-<main class="page-shell">
-    <section class="auth-layout">
-        <div class="intro">
-            <p class="eyebrow">Your parking, in one place</p>
-            <h1>Welcome to PARKWISE.</h1>
-            <p class="intro-copy">Create a customer account to reserve parking and keep your vehicle details together.</p>
-            <div class="trust-note"><span class="trust-dot" aria-hidden="true"></span>Attendant and admin access is invitation-only.</div>
+<?php if ($errors !== []): ?>
+    <div class="auth-alert" role="alert" aria-live="polite">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 8v4m0 4h.01"/>
+        </svg>
+        <ul><?php foreach ($errors as $error): ?><li><?= h($error) ?></li><?php endforeach; ?></ul>
+    </div>
+<?php endif; ?>
+<form class="auth-form" method="post" action="register.php" data-auth-form>
+    <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+    <div class="auth-field">
+        <label for="name">Full name</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0"/>
+            </svg>
+            <input id="name" name="name" type="text" maxlength="120" autocomplete="name" value="<?= h($name) ?>" required>
         </div>
-        <div class="panel form-panel">
-            <p class="eyebrow">Customer registration</p>
-            <h2>Create your account</h2>
-            <p class="form-subtitle">A few details and you're ready to get started.</p>
-            <?php if ($errors !== []): ?>
-                <div class="form-error" role="alert">
-                    <?php foreach ($errors as $error): ?><p><?= h($error) ?></p><?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-            <form method="post" action="register.php">
-                <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-                <div class="field">
-                    <label for="name">Full name</label>
-                    <input id="name" name="name" type="text" maxlength="120" autocomplete="name" value="<?= h($name) ?>" required>
-                </div>
-                <div class="field">
-                    <label for="email">Email address</label>
-                    <input id="email" name="email" type="email" maxlength="190" autocomplete="email" value="<?= h($email) ?>" required>
-                </div>
-                <div class="field">
-                    <label for="password">Password</label>
-                    <input id="password" name="password" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
-                    <span class="field-hint">Use at least 7 characters; passwords are limited to 72 bytes.</span>
-                </div>
-                <div class="field">
-                    <label for="password_confirmation">Confirm password</label>
-                    <input id="password_confirmation" name="password_confirmation" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
-                </div>
-                <button class="button button-primary button-full" type="submit">Create customer account</button>
-            </form>
-            <p class="form-switch">Already have an account? <a href="login.php">Log in</a></p>
+    </div>
+    <div class="auth-field">
+        <label for="email">Email address</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"/>
+                <path d="m3 7 9 6 9-6"/>
+            </svg>
+            <input id="email" name="email" type="email" maxlength="190" autocomplete="email" value="<?= h($email) ?>" required>
         </div>
-    </section>
-</main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+    </div>
+    <div class="auth-field">
+        <label for="password">Password</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="2"/>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
+            </svg>
+            <input id="password" name="password" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
+        </div>
+        <span class="auth-field-hint">Use at least 7 characters; passwords are limited to 72 bytes.</span>
+    </div>
+    <div class="auth-field">
+        <label for="password_confirmation">Confirm password</label>
+        <div class="auth-input-shell">
+            <svg class="auth-leading-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="2"/>
+                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>
+            </svg>
+            <input id="password_confirmation" name="password_confirmation" type="password" minlength="7" maxlength="72" autocomplete="new-password" required>
+        </div>
+    </div>
+    <button class="auth-submit" type="submit" data-auth-submit>
+        <span>Create customer account</span>
+        <span class="auth-spinner" aria-hidden="true"></span>
+    </button>
+</form>
+<p class="auth-switch">Already have an account? <a href="login.php">Log in</a></p>
+<?php
+$authFormMarkup = ob_get_clean();
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'auth_layout.php';
+?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

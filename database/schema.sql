@@ -51,23 +51,12 @@ CREATE TABLE IF NOT EXISTS parking_locations (
     closing_time TIME NOT NULL,
     status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
     is_sample_data TINYINT(1) NOT NULL DEFAULT 0,
-    latitude DECIMAL(10, 7) NULL,
-    longitude DECIMAL(10, 7) NULL,
-    image_path VARCHAR(255) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (location_id),
     UNIQUE KEY uq_parking_locations_code (location_code),
     KEY idx_parking_locations_name (location_name),
-    KEY idx_parking_locations_status_name (status, location_name),
-    CONSTRAINT chk_parking_locations_coordinates CHECK (
-        (latitude IS NULL AND longitude IS NULL)
-        OR (
-            latitude IS NOT NULL AND longitude IS NOT NULL
-            AND latitude BETWEEN -90 AND 90
-            AND longitude BETWEEN -180 AND 180
-        )
-    )
+    KEY idx_parking_locations_status_name (status, location_name)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS parking_slots (
@@ -77,10 +66,6 @@ CREATE TABLE IF NOT EXISTS parking_slots (
     floor VARCHAR(20) NULL,
     slot_type ENUM('Regular', 'Motorcycle', 'PWD') NOT NULL DEFAULT 'Regular',
     status ENUM('Available', 'Occupied', 'Reserved', 'Maintenance') NOT NULL DEFAULT 'Available',
-    pos_x DECIMAL(5, 2) NULL COMMENT 'Center X coordinate as a percentage of the lot image.',
-    pos_y DECIMAL(5, 2) NULL COMMENT 'Center Y coordinate as a percentage of the lot image.',
-    `width` DECIMAL(5, 2) NULL COMMENT 'Slot width as a percentage of the lot image.',
-    `height` DECIMAL(5, 2) NULL COMMENT 'Slot height as a percentage of the lot image.',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (slot_id),
@@ -89,19 +74,7 @@ CREATE TABLE IF NOT EXISTS parking_slots (
     KEY idx_parking_slots_location_type (location_id, slot_type),
     CONSTRAINT fk_parking_slots_location
         FOREIGN KEY (location_id) REFERENCES parking_locations (location_id)
-        ON DELETE RESTRICT ON UPDATE CASCADE,
-    CONSTRAINT chk_parking_slots_image_position CHECK (
-        (pos_x IS NULL AND pos_y IS NULL AND `width` IS NULL AND `height` IS NULL)
-        OR (
-            pos_x IS NOT NULL AND pos_y IS NOT NULL
-            AND `width` IS NOT NULL AND `height` IS NOT NULL
-            AND pos_x BETWEEN 0 AND 100 AND pos_y BETWEEN 0 AND 100
-            AND `width` > 0 AND `width` <= 100
-            AND `height` > 0 AND `height` <= 100
-            AND pos_x >= `width` / 2 AND pos_x <= 100 - `width` / 2
-            AND pos_y >= `height` / 2 AND pos_y <= 100 - `height` / 2
-        )
-    )
+        ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS parking_rates (
@@ -122,8 +95,8 @@ CREATE TABLE IF NOT EXISTS parking_rates (
 ) ENGINE=InnoDB;
 
 -- Reservation overlap must be checked in the booking transaction: lock the
--- selected parking_slots row, then reject overlapping Pending, Confirmed, or
--- Checked-in intervals before inserting or changing a reservation.
+-- selected parking_slots row, then reject overlapping active reservations.
+-- Active means Pending/Confirmed, or Checked-in with an Active session.
 CREATE TABLE IF NOT EXISTS reservations (
     reservation_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -131,8 +104,9 @@ CREATE TABLE IF NOT EXISTS reservations (
     slot_id BIGINT UNSIGNED NOT NULL,
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
-    status ENUM('Pending', 'Confirmed', 'Checked-in', 'Cancelled', 'Expired')
+    status ENUM('Pending', 'Confirmed', 'Checked-in', 'Completed', 'Cancelled', 'Expired')
         NOT NULL DEFAULT 'Pending',
+    cancellation_reason VARCHAR(500) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (reservation_id),
@@ -202,6 +176,7 @@ CREATE TABLE IF NOT EXISTS qr_codes (
     reservation_id BIGINT UNSIGNED NULL,
     session_id BIGINT UNSIGNED NULL,
     token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    token_version INT UNSIGNED NOT NULL DEFAULT 1,
     expires_at DATETIME NULL,
     is_single_use TINYINT(1) NOT NULL DEFAULT 1,
     used_at DATETIME NULL,
@@ -324,8 +299,8 @@ SELECT
     END,
     CASE
         WHEN slot_plan.floor_count = 0 THEN NULL
-        WHEN slot_numbers.slot_index <= 34 THEN 'Level 1'
-        WHEN slot_numbers.slot_index <= 67 THEN 'Level 2'
+        WHEN slot_numbers.slot_index <= CEIL(slot_plan.total_slots / slot_plan.floor_count) THEN 'Level 1'
+        WHEN slot_numbers.slot_index <= CEIL(2 * slot_plan.total_slots / slot_plan.floor_count) THEN 'Level 2'
         ELSE 'Level 3'
     END,
     CASE
@@ -336,11 +311,11 @@ SELECT
     'Available'
 FROM parking_locations AS l
 INNER JOIN (
-    SELECT 'CPP' AS location_code, 50 AS total_slots, 30 AS regular_slots, 18 AS motorcycle_slots, 0 AS floor_count
+    SELECT 'CPP' AS location_code, 20 AS total_slots, 12 AS regular_slots, 7 AS motorcycle_slots, 0 AS floor_count
     UNION ALL
-    SELECT 'CAP', 80, 60, 18, 0
+    SELECT 'CAP', 20, 15, 4, 0
     UNION ALL
-    SELECT 'CPB', 100, 90, 8, 3
+    SELECT 'CPB', 20, 18, 1, 3
 ) AS slot_plan ON slot_plan.location_code = l.location_code
 CROSS JOIN (
     SELECT ones.n + 10 * tens.n + 100 * hundreds.n + 1 AS slot_index
@@ -368,4 +343,6 @@ INSERT IGNORE INTO parking_rates (vehicle_type, hourly_rate, is_sample) VALUES
 INSERT IGNORE INTO system_settings (setting_name, setting_value) VALUES
     ('reservation_grace_minutes', '30'),
     ('reservation_window_days', '7'),
-    ('cancellation_cutoff_minutes', '60');
+    ('cancellation_cutoff_minutes', '60'),
+    ('reservation_early_arrival_minutes', '15'),
+    ('max_slots_per_location', '20');

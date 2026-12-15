@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('customer');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'customer_portal.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'customer_portal.php';
 
 header('Cache-Control: no-store, private');
 header('Content-Type: application/json; charset=utf-8');

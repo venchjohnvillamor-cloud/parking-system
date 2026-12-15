@@ -9,6 +9,24 @@ function analytics_range(array $query): array
     $period = is_string($query['range'] ?? null) ? $query['range'] : 'last7';
     $includeTestData = is_string($query['include_test_data'] ?? null)
         && $query['include_test_data'] === '1';
+    $locationValue = $query['location_id'] ?? 'all';
+    $locationId = null;
+    if ($locationValue !== '' && $locationValue !== 'all') {
+        $validatedLocationId = is_string($locationValue)
+            ? filter_var($locationValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : false;
+        if ($validatedLocationId === false) {
+            return [
+                'error' => 'Choose a valid parking location.',
+                'from' => $today,
+                'to' => $today,
+                'period' => $period,
+                'include_test_data' => $includeTestData,
+                'location_id' => null,
+            ];
+        }
+        $locationId = (int) $validatedLocationId;
+    }
 
     if ($period === 'today') {
         $from = $today;
@@ -37,6 +55,7 @@ function analytics_range(array $query): array
                 'to' => $today,
                 'period' => $period,
                 'include_test_data' => $includeTestData,
+                'location_id' => $locationId,
             ];
         }
     } else {
@@ -52,6 +71,7 @@ function analytics_range(array $query): array
             'to' => $to,
             'period' => $period,
             'include_test_data' => $includeTestData,
+            'location_id' => $locationId,
         ];
     }
     if ((int) $from->diff($to)->days > 365) {
@@ -61,6 +81,7 @@ function analytics_range(array $query): array
             'to' => $to,
             'period' => $period,
             'include_test_data' => $includeTestData,
+            'location_id' => $locationId,
         ];
     }
 
@@ -70,6 +91,7 @@ function analytics_range(array $query): array
         'to' => $to,
         'period' => $period,
         'include_test_data' => $includeTestData,
+        'location_id' => $locationId,
     ];
 }
 
@@ -141,12 +163,18 @@ function analytics_report_data(PDO $pdo, array $range): array
     $rangeEnd = $to->modify('+1 day')->format('Y-m-d 00:00:00');
     $testPayment = analytics_test_condition($includeTestData, 'p');
     $testSession = analytics_test_condition($includeTestData, 'ps');
-    $parameters = ['range_start' => $rangeStart, 'range_end' => $rangeEnd];
+    $locationId = $range['location_id'] ?? null;
+    $locationFilter = $locationId === null ? '' : ' AND s.location_id = :location_id';
+    $locationParameters = $locationId === null ? [] : ['location_id' => $locationId];
+    $parameters = ['range_start' => $rangeStart, 'range_end' => $rangeEnd] + $locationParameters;
 
     $revenueQuery = $pdo->prepare(
-        "SELECT DATE(p.created_at) AS period_date, SUM(p.amount) AS revenue, COUNT(*) AS transactions
+        "SELECT DATE(p.created_at) AS period_date, l.location_id, l.location_name,
+            SUM(p.amount) AS revenue, COUNT(*) AS transactions
         FROM payments AS p
         INNER JOIN parking_sessions AS ps ON ps.session_id = p.session_id
+        INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
+        INNER JOIN parking_locations AS l ON l.location_id = s.location_id
         WHERE p.payment_status = 'Paid'
             AND ps.status = 'Completed'
             AND ps.exit_time IS NOT NULL
@@ -154,23 +182,40 @@ function analytics_report_data(PDO $pdo, array $range): array
             AND p.created_at < :range_end
             AND {$testPayment}
             AND {$testSession}
-        GROUP BY DATE(p.created_at)
-        ORDER BY period_date"
+            {$locationFilter}
+        GROUP BY DATE(p.created_at), l.location_id, l.location_name
+        ORDER BY period_date, l.location_name"
     );
     $revenueQuery->execute($parameters);
     $dailyRevenue = [];
+    $revenueByLocation = [];
     $paidRevenue = 0.0;
     $paidTransactions = 0;
     foreach ($revenueQuery->fetchAll() as $row) {
-        $dailyRevenue[(string) $row['period_date']] = (float) $row['revenue'];
+        $date = (string) $row['period_date'];
+        $locationKey = (int) $row['location_id'];
+        $revenue = (float) $row['revenue'];
+        $dailyRevenue[$date] = ($dailyRevenue[$date] ?? 0.0) + $revenue;
         $paidRevenue += (float) $row['revenue'];
         $paidTransactions += (int) $row['transactions'];
+        if (!isset($revenueByLocation[$locationKey])) {
+            $revenueByLocation[$locationKey] = [
+                'location_name' => (string) $row['location_name'],
+                'revenue' => 0.0,
+            ];
+        }
+        $revenueByLocation[$locationKey]['revenue'] += $revenue;
     }
+    usort(
+        $revenueByLocation,
+        static fn(array $left, array $right): int => $right['revenue'] <=> $left['revenue']
+    );
 
     $monthlyQuery = $pdo->prepare(
         "SELECT DATE_FORMAT(p.created_at, '%Y-%m') AS period_month, SUM(p.amount) AS revenue
         FROM payments AS p
         INNER JOIN parking_sessions AS ps ON ps.session_id = p.session_id
+        INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
         WHERE p.payment_status = 'Paid'
             AND ps.status = 'Completed'
             AND ps.exit_time IS NOT NULL
@@ -178,6 +223,7 @@ function analytics_report_data(PDO $pdo, array $range): array
             AND p.created_at < :range_end
             AND {$testPayment}
             AND {$testSession}
+            {$locationFilter}
         GROUP BY DATE_FORMAT(p.created_at, '%Y-%m')
         ORDER BY period_month"
     );
@@ -192,9 +238,11 @@ function analytics_report_data(PDO $pdo, array $range): array
             v.vehicle_type
         FROM parking_sessions AS ps
         INNER JOIN vehicles AS v ON v.vehicle_id = ps.vehicle_id
+        INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
         WHERE ps.entry_time >= :range_start
             AND ps.entry_time < :range_end
             AND {$testSession}
+            {$locationFilter}
         ORDER BY ps.entry_time"
     );
     $sessionQuery->execute($parameters);
@@ -219,8 +267,9 @@ function analytics_report_data(PDO $pdo, array $range): array
         "SELECT COUNT(*)
         FROM parking_slots
         WHERE status <> 'Maintenance'"
+        . ($locationId === null ? '' : ' AND location_id = :location_id')
     );
-    $usableSlotsQuery->execute();
+    $usableSlotsQuery->execute($locationParameters);
     $usableSlots = (int) $usableSlotsQuery->fetchColumn();
 
     $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
@@ -232,8 +281,9 @@ function analytics_report_data(PDO $pdo, array $range): array
             AND ps.exit_time IS NULL
             AND s.status <> 'Maintenance'
             AND {$testSession}"
+            . $locationFilter
     );
-    $activeQuery->execute();
+    $activeQuery->execute($locationParameters);
     $occupiedNow = (int) $activeQuery->fetchColumn();
 
     $effectiveEnd = new DateTimeImmutable($rangeEnd, new DateTimeZone('Asia/Manila'));
@@ -254,12 +304,13 @@ function analytics_report_data(PDO $pdo, array $range): array
                 AND ps.entry_time < :effective_end
                 AND (ps.exit_time IS NULL OR ps.exit_time > :overlap_start)
                 AND {$testSession}
+                {$locationFilter}
             ORDER BY l.location_name, s.slot_number"
         );
         $overlapQuery->execute([
             'effective_end' => $effectiveEnd->format('Y-m-d H:i:s'),
             'overlap_start' => $rangeStart,
-        ]);
+        ] + $locationParameters);
         foreach ($overlapQuery->fetchAll() as $session) {
             $slotId = (int) $session['slot_id'];
             $entry = new DateTimeImmutable((string) $session['entry_time']);
@@ -297,14 +348,16 @@ function analytics_report_data(PDO $pdo, array $range): array
         WHERE ps.entry_time < :effective_end
             AND (ps.exit_time IS NULL OR ps.exit_time > :overlap_start)
             AND s.status <> 'Maintenance'
-            AND {$testSession}"
+            AND {$testSession}
+            {$locationFilter}"
     );
     $overlapSessionsQuery->execute([
         'effective_end' => $effectiveEnd->format('Y-m-d H:i:s'),
         'overlap_start' => $rangeStart,
-    ]);
+    ] + $locationParameters);
+    $occupancySessions = $overlapSessionsQuery->fetchAll();
     $dailyOccupancy = analytics_daily_occupancy_series(
-        $overlapSessionsQuery->fetchAll(),
+        $occupancySessions,
         $from,
         $to,
         $usableSlots,
@@ -312,9 +365,11 @@ function analytics_report_data(PDO $pdo, array $range): array
     );
 
     $dailyLabels = [];
+    $dailyDates = [];
     $dailyValues = [];
     for ($day = $from; $day <= $to; $day = $day->modify('+1 day')) {
         $key = $day->format('Y-m-d');
+        $dailyDates[] = $key;
         $dailyLabels[] = $day->format('M j');
         $dailyValues[] = $dailyRevenue[$key] ?? 0.0;
     }
@@ -334,9 +389,15 @@ function analytics_report_data(PDO $pdo, array $range): array
         'from' => $from,
         'to' => $to,
         'include_test_data' => $includeTestData,
+        'location_id' => $locationId,
         'paid_revenue' => $paidRevenue,
         'paid_transactions' => $paidTransactions,
-        'daily_revenue' => ['labels' => $dailyLabels, 'values' => $dailyValues],
+        'daily_revenue' => [
+            'dates' => $dailyDates,
+            'labels' => $dailyLabels,
+            'values' => $dailyValues,
+        ],
+        'revenue_by_location' => $revenueByLocation,
         'monthly_revenue' => ['labels' => $monthlyLabels, 'values' => $monthlyValues],
         'checkins_by_hour' => $checkinsByHour,
         'vehicle_types' => $vehicleTypes,
@@ -349,6 +410,7 @@ function analytics_report_data(PDO $pdo, array $range): array
         'occupied_now' => $occupiedNow,
         'occupancy_now' => analytics_occupancy_percent($occupiedNow, $usableSlots),
         'daily_occupancy' => $dailyOccupancy,
+        'daily_occupancy_has_data' => $occupancySessions !== [],
         'slot_utilization' => $slotUtilization,
         'has_data' => $sessionsInRange !== [] || $paidTransactions > 0,
     ];
@@ -369,6 +431,15 @@ function analytics_export_records(PDO $pdo, array $range): array
     $includeTestData = (bool) ($range['include_test_data'] ?? false);
     $testSession = analytics_test_condition($includeTestData, 'ps');
     $testPayment = analytics_test_condition($includeTestData, 'p');
+    $locationId = $range['location_id'] ?? null;
+    $locationFilter = $locationId === null ? '' : ' AND s.location_id = :location_id';
+    $parameters = [
+        'range_start' => $rangeStart,
+        'range_end' => $rangeEnd,
+    ];
+    if ($locationId !== null) {
+        $parameters['location_id'] = $locationId;
+    }
 
     $sessionsQuery = $pdo->prepare(
         "SELECT ps.session_id, v.plate_number, v.vehicle_type, u.name AS customer_name,
@@ -382,9 +453,10 @@ function analytics_export_records(PDO $pdo, array $range): array
         WHERE ps.entry_time >= :range_start
             AND ps.entry_time < :range_end
             AND {$testSession}
+            {$locationFilter}
         ORDER BY ps.entry_time, ps.session_id"
     );
-    $sessionsQuery->execute(['range_start' => $rangeStart, 'range_end' => $rangeEnd]);
+    $sessionsQuery->execute($parameters);
 
     $paymentsQuery = $pdo->prepare(
         "SELECT p.payment_id, p.session_id, v.plate_number, v.vehicle_type,
@@ -402,9 +474,10 @@ function analytics_export_records(PDO $pdo, array $range): array
             AND p.created_at < :range_end
             AND {$testPayment}
             AND {$testSession}
+            {$locationFilter}
         ORDER BY p.created_at, p.payment_id"
     );
-    $paymentsQuery->execute(['range_start' => $rangeStart, 'range_end' => $rangeEnd]);
+    $paymentsQuery->execute($parameters);
 
     return [
         'sessions' => $sessionsQuery->fetchAll(),

@@ -99,7 +99,7 @@ function complete_session_checkout(
         }
 
         $sessionLock = $pdo->prepare(
-            'SELECT session_id, vehicle_id, slot_id, entry_time, exit_time, status
+            'SELECT session_id, vehicle_id, slot_id, reservation_id, entry_time, exit_time, status
             FROM parking_sessions
             WHERE session_id = :session_id
             FOR UPDATE'
@@ -118,6 +118,7 @@ function complete_session_checkout(
         }
 
         $qr = lock_qr_by_id($pdo, (int) $qrProbe['qr_id']);
+        verify_qr_token_matches_row($token, $qr);
         if (
             $qr['token_type'] !== 'Session'
             || (int) $qr['vehicle_id'] !== (int) $session['vehicle_id']
@@ -209,6 +210,20 @@ function complete_session_checkout(
         ]);
         if ($completeSession->rowCount() !== 1) {
             throw new DomainException('The parking session could not be checked out.');
+        }
+
+        if ($session['reservation_id'] !== null) {
+            $completeReservation = $pdo->prepare(
+                "UPDATE reservations
+                SET status = 'Completed'
+                WHERE reservation_id = :reservation_id AND status = 'Checked-in'"
+            );
+            $completeReservation->execute([
+                'reservation_id' => (int) $session['reservation_id'],
+            ]);
+            if ($completeReservation->rowCount() !== 1) {
+                throw new DomainException('The linked reservation could not be completed.');
+            }
         }
 
         $releaseSlot = $pdo->prepare(
@@ -359,7 +374,7 @@ function render_payment_receipt_pdf(array $payment): string
         ['Payment method', h((string) $payment['payment_method'])],
         ['Attendant', h((string) ($payment['attendant_name'] ?? '—'))],
     ];
-    $html = '<h1 style="text-align:center;">PARKWISE</h1>'
+    $html = '<h1 style="text-align:center;">ParkEase</h1>'
         . '<p style="text-align:center;">Parking payment receipt</p>'
         . '<p><strong>Receipt:</strong> ' . h($receiptNumber) . '<br>'
         . '<strong>Paid at:</strong> ' . h((string) $payment['created_at']) . '</p>'
@@ -367,11 +382,11 @@ function render_payment_receipt_pdf(array $payment): string
     foreach ($rows as [$label, $value]) {
         $html .= '<tr><td width="34%"><strong>' . h($label) . '</strong></td><td width="66%">' . $value . '</td></tr>';
     }
-    $html .= '</table><p style="text-align:center;">Thank you for parking with PARKWISE.</p>';
+    $html .= '</table><p style="text-align:center;">Thank you for parking with ParkEase.</p>';
 
     $pdf = new TCPDF('P', 'mm', [80, 230], true, 'UTF-8', false);
-    $pdf->SetCreator('PARKWISE');
-    $pdf->SetAuthor('PARKWISE');
+    $pdf->SetCreator('ParkEase');
+    $pdf->SetAuthor('ParkEase');
     $pdf->SetTitle('Receipt ' . $receiptNumber);
     $pdf->SetSubject('Parking payment receipt');
     $pdf->SetPrintHeader(false);

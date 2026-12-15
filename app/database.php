@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'configuration.php';
+
 function database_connection(): PDO
 {
     static $connection = null;
@@ -9,14 +11,14 @@ function database_connection(): PDO
         return $connection;
     }
 
-    $configPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config.local.php';
+    $configPath = parkwise_config_file_path();
     if (!is_file($configPath)) {
         throw new RuntimeException(
             'Missing config.local.php. Copy config.example.php and set your local database credentials.'
         );
     }
 
-    $config = require $configPath;
+    $config = parkwise_config();
     if (!is_array($config) || !isset($config['database']) || !is_array($config['database'])) {
         throw new RuntimeException('Database configuration is invalid.');
     }
@@ -44,7 +46,7 @@ function database_connection(): PDO
         $timezoneStatement = $newConnection->prepare("SET time_zone = '+08:00'");
         $timezoneStatement->execute();
     } catch (PDOException $exception) {
-        error_log('Parkwise database connection failed: ' . $exception->getMessage());
+        error_log('ParkEase database connection failed: ' . $exception->getMessage());
         throw new RuntimeException(
             'Unable to connect to the database. Check config.local.php and confirm MySQL is running.',
             0,

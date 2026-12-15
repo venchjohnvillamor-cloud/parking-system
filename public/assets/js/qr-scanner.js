@@ -49,7 +49,7 @@ if (scannerForm && scannerElement && cameraMessage && tokenInput) {
             }
         }).catch((error) => {
             showCameraMessage('Camera could not start. Check browser permission and HTTPS/localhost, or paste the token manually.');
-            console.error('PARKWISE camera start failed:', error);
+            console.error('ParkEase camera start failed:', error);
         });
 
         if (stopScannerButton) {
@@ -63,7 +63,7 @@ if (scannerForm && scannerElement && cameraMessage && tokenInput) {
                     showCameraMessage('Camera stopped. Paste the token manually or reload to scan again.');
                 } catch (error) {
                     showCameraMessage('The camera could not stop. Reload this page before trying another scan.');
-                    console.error('PARKWISE camera stop failed:', error);
+                    console.error('ParkEase camera stop failed:', error);
                 }
             });
         }

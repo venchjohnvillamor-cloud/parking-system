@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('admin');
 
 $errors = [];
@@ -79,7 +79,7 @@ $attendants = $attendantsQuery->fetchAll();
 $pageTitle = 'User Management';
 $adminLayout = true;
 $adminSection = 'users';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="admin-page-content">
     <section>
@@ -123,20 +123,24 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                 <?php if ($attendants === []): ?>
                     <div class="empty-state empty-state-compact"><h2>No attendants yet</h2><p>Create an attendant account for on-site check-in and payment tasks.</p></div>
                 <?php else: ?>
-                    <div class="staff-list">
-                        <?php foreach ($attendants as $attendant): ?>
-                            <article class="staff-card">
-                                <div class="staff-card-info">
-                                    <strong><?= h((string) $attendant['name']) ?></strong>
-                                    <span><?= h((string) $attendant['email']) ?></span>
-                                    <span>Attendant · created <?= h((string) $attendant['created_at']) ?></span>
-                                </div>
-                            </article>
-                        <?php endforeach; ?>
+                    <div class="table-scroll panel admin-staff-table-panel">
+                        <table class="data-table">
+                            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Created</th></tr></thead>
+                            <tbody>
+                                <?php foreach ($attendants as $attendant): ?>
+                                    <tr>
+                                        <td><strong><?= h((string) $attendant['name']) ?></strong></td>
+                                        <td><?= h((string) $attendant['email']) ?></td>
+                                        <td><span class="pw-role-badge">Attendant</span></td>
+                                        <td><?= h((string) $attendant['created_at']) ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
                     </div>
                 <?php endif; ?>
             </section>
         </div>
     </section>
 </main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

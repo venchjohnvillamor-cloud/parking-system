@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('admin');
 redirect_to_dashboard();
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'analytics.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'analytics.php';
 
 $query = [
     'range' => 'custom',

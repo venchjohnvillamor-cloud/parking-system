@@ -24,7 +24,19 @@ function available_entry_slots(PDO $pdo): array
                 SELECT 1
                 FROM reservations AS r
                 WHERE r.slot_id = s.slot_id
-                    AND r.status IN ('Pending', 'Confirmed', 'Checked-in')
+                    AND (
+                        r.status IN ('Pending', 'Confirmed')
+                        OR (
+                            r.status = 'Checked-in'
+                            AND EXISTS (
+                                SELECT 1
+                                FROM parking_sessions AS rps
+                                WHERE rps.reservation_id = r.reservation_id
+                                    AND rps.status = 'Active'
+                                    AND rps.exit_time IS NULL
+                            )
+                        )
+                    )
                     AND r.end_time > CURRENT_TIMESTAMP
             )
         ORDER BY l.location_name, s.slot_number, s.slot_id"
@@ -46,6 +58,9 @@ function qr_scan_failure(PDO $pdo, int $attendantId, string $message): array
 
 function validate_active_qr_row(array $qr): void
 {
+    if ((int) ($qr['token_version'] ?? 0) < 1) {
+        throw new DomainException('This QR code version is invalid.');
+    }
     if ($qr['status'] !== 'Active' || (int) $qr['is_used'] !== 0) {
         throw new DomainException('This QR code has already been used or revoked.');
     }
@@ -71,7 +86,7 @@ function lock_qr_by_id(PDO $pdo, int $qrId): array
 {
     $statement = $pdo->prepare(
         'SELECT qr_id, vehicle_id, token_type, reservation_id, session_id,
-            expires_at, is_single_use, is_used, status
+            token_hash, token_version, expires_at, is_single_use, is_used, status
         FROM qr_codes
         WHERE qr_id = :qr_id
         FOR UPDATE'
@@ -87,7 +102,7 @@ function lock_qr_by_id(PDO $pdo, int $qrId): array
     return $qr;
 }
 
-function lock_vehicle_for_entry(PDO $pdo, int $vehicleId): array
+function lock_vehicle_record(PDO $pdo, int $vehicleId): array
 {
     $vehicleQuery = $pdo->prepare(
         'SELECT vehicle_id, vehicle_type, plate_number
@@ -101,6 +116,12 @@ function lock_vehicle_for_entry(PDO $pdo, int $vehicleId): array
         throw new DomainException('The QR code is not linked to a registered vehicle.');
     }
 
+    return $vehicle;
+}
+
+function lock_vehicle_for_entry(PDO $pdo, int $vehicleId): array
+{
+    $vehicle = lock_vehicle_record($pdo, $vehicleId);
     $activeVehicleSession = $pdo->prepare(
         "SELECT session_id
         FROM parking_sessions
@@ -136,8 +157,16 @@ function create_parking_session(
     array $qr,
     int $slotId,
     int $attendantId,
-    ?int $reservationId = null
+    ?int $reservationId = null,
+    int $earlyArrivalMinutes = 15,
+    int $graceMinutes = 30
 ): array {
+    if ($earlyArrivalMinutes < 0 || $graceMinutes < 0) {
+        throw new InvalidArgumentException('Reservation arrival window values cannot be negative.');
+    }
+    $earlyInterval = (string) $earlyArrivalMinutes;
+    $graceInterval = (string) $graceMinutes;
+
     $vehicle = lock_vehicle_for_entry($pdo, (int) $qr['vehicle_id']);
     $lockSlot = $pdo->prepare(
         'SELECT s.slot_id, s.status, l.status AS location_status
@@ -174,11 +203,23 @@ function create_parking_session(
 
     if ($reservationId === null) {
         $reservedSlot = $pdo->prepare(
-            "SELECT reservation_id
-            FROM reservations
-            WHERE slot_id = :slot_id
-                AND status IN ('Pending', 'Confirmed', 'Checked-in')
-                AND end_time > CURRENT_TIMESTAMP
+            "SELECT r.reservation_id
+            FROM reservations AS r
+            WHERE r.slot_id = :slot_id
+                AND (
+                    r.status IN ('Pending', 'Confirmed')
+                    OR (
+                        r.status = 'Checked-in'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM parking_sessions AS rps
+                            WHERE rps.reservation_id = r.reservation_id
+                                AND rps.status = 'Active'
+                                AND rps.exit_time IS NULL
+                        )
+                    )
+                )
+                AND r.end_time > CURRENT_TIMESTAMP
             LIMIT 1
             FOR UPDATE"
         );
@@ -223,8 +264,8 @@ function create_parking_session(
             SET status = 'Checked-in'
             WHERE reservation_id = :reservation_id
                 AND status = 'Confirmed'
-                AND start_time <= CURRENT_TIMESTAMP
-                AND end_time > CURRENT_TIMESTAMP"
+                AND start_time <= DATE_ADD(CURRENT_TIMESTAMP, INTERVAL {$earlyInterval} MINUTE)
+                AND start_time >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$graceInterval} MINUTE)"
         );
         $checkIn->execute(['reservation_id' => $reservationId]);
         if ($checkIn->rowCount() !== 1) {
@@ -275,14 +316,64 @@ function current_session_fee_cents(PDO $pdo, array $session, string $exitTime): 
     );
 }
 
-function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): array
+function active_session_checkout_result(
+    PDO $pdo,
+    array $session,
+    string $token,
+    int $attendantId,
+    string $message
+): array {
+    $exitTimeQuery = $pdo->prepare('SELECT CURRENT_TIMESTAMP');
+    $exitTimeQuery->execute();
+    $exitTime = (new DateTimeImmutable((string) $exitTimeQuery->fetchColumn()))
+        ->format('Y-m-d H:i:s');
+    $feeCents = current_session_fee_cents($pdo, $session, $exitTime);
+    $rateQuery = $pdo->prepare(
+        'SELECT hourly_rate
+        FROM parking_rates
+        WHERE vehicle_type = :vehicle_type AND is_active = 1
+        LIMIT 1'
+    );
+    $rateQuery->execute(['vehicle_type' => (string) $session['vehicle_type']]);
+    $hourlyRate = $rateQuery->fetchColumn();
+    if ($hourlyRate === false) {
+        throw new DomainException('No active hourly rate is configured for this vehicle type.');
+    }
+
+    record_activity($pdo, $attendantId, 'qr_scan_checkout_quote_shown');
+
+    return [
+        'ok' => true,
+        'type' => 'Session',
+        'message' => $message,
+        'session_id' => (int) $session['session_id'],
+        'plate_number' => (string) $session['plate_number'],
+        'fee_cents' => $feeCents,
+        'hourly_rate' => (string) $hourlyRate,
+        'token' => $token,
+        'checkout_required' => true,
+    ];
+}
+
+function scan_attendant_qr_token(
+    PDO $pdo,
+    string $rawToken,
+    int $attendantId,
+    int $earlyArrivalMinutes,
+    int $graceMinutes
+): array
 {
+    if ($earlyArrivalMinutes < 0 || $graceMinutes < 0) {
+        throw new InvalidArgumentException('Reservation arrival window values cannot be negative.');
+    }
+    $graceInterval = (string) $graceMinutes;
+
     $token = strtolower(trim($rawToken));
     if (
         $attendantId < 1
         || preg_match('/\A[a-f0-9]{64}\z/', $token) !== 1
     ) {
-        return qr_scan_failure($pdo, $attendantId, 'Enter or scan a valid PARKWISE QR token.');
+        return qr_scan_failure($pdo, $attendantId, 'Enter or scan a valid ParkEase QR token.');
     }
 
     $pdo->beginTransaction();
@@ -314,8 +405,7 @@ function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): 
                 FROM reservations
                 WHERE vehicle_id = :vehicle_id
                     AND status = 'Confirmed'
-                    AND start_time <= CURRENT_TIMESTAMP
-                    AND end_time > CURRENT_TIMESTAMP
+                    AND DATE_ADD(start_time, INTERVAL {$graceInterval} MINUTE) >= CURRENT_TIMESTAMP
                 ORDER BY start_time, reservation_id
                 LIMIT 1"
             );
@@ -370,21 +460,99 @@ function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): 
         }
 
         $qr = lock_qr_by_id($pdo, (int) $probeRow['qr_id']);
+        verify_qr_token_matches_row($token, $qr);
         if ($qr['token_type'] === 'Vehicle') {
+            $vehicle = lock_vehicle_record($pdo, (int) $qr['vehicle_id']);
+            $activeSessionProbe = $pdo->prepare(
+                "SELECT session_id, slot_id
+                FROM parking_sessions
+                WHERE vehicle_id = :vehicle_id
+                    AND status = 'Active'
+                    AND exit_time IS NULL
+                LIMIT 1"
+            );
+            $activeSessionProbe->execute(['vehicle_id' => (int) $qr['vehicle_id']]);
+            $activeSessionContext = $activeSessionProbe->fetch();
+            if ($activeSessionContext !== false) {
+                $activeSlotQuery = $pdo->prepare(
+                    'SELECT status
+                    FROM parking_slots
+                    WHERE slot_id = :slot_id
+                    FOR UPDATE'
+                );
+                $activeSlotQuery->execute(['slot_id' => (int) $activeSessionContext['slot_id']]);
+                $activeSlot = $activeSlotQuery->fetch();
+
+                $sessionQuery = $pdo->prepare(
+                    "SELECT ps.session_id, ps.vehicle_id, ps.slot_id, ps.entry_time, ps.exit_time, ps.status,
+                        v.plate_number, v.vehicle_type
+                    FROM parking_sessions AS ps
+                    INNER JOIN vehicles AS v ON v.vehicle_id = ps.vehicle_id
+                    WHERE ps.session_id = :session_id
+                    FOR UPDATE"
+                );
+                $sessionQuery->execute(['session_id' => (int) $activeSessionContext['session_id']]);
+                $session = $sessionQuery->fetch();
+                if (
+                    $activeSlot === false
+                    || $activeSlot['status'] !== 'Occupied'
+                    || $session === false
+                    || (int) $session['vehicle_id'] !== (int) $qr['vehicle_id']
+                    || (int) $session['slot_id'] !== (int) $activeSessionContext['slot_id']
+                    || $session['status'] !== 'Active'
+                    || $session['exit_time'] !== null
+                ) {
+                    throw new DomainException('The vehicle session changed. Rescan the vehicle QR and verify its parking status.');
+                }
+
+                $sessionQrToken = create_temporary_qr_token(
+                    $pdo,
+                    (int) $vehicle['vehicle_id'],
+                    'session',
+                    (int) $session['session_id'],
+                    (new DateTimeImmutable('now'))->modify('+15 minutes')
+                );
+                $checkout = active_session_checkout_result(
+                    $pdo,
+                    $session,
+                    $sessionQrToken,
+                    $attendantId,
+                    'This vehicle is already parked. Enter the payment details below to complete checkout.'
+                );
+                $pdo->commit();
+
+                return $checkout;
+            }
+
             $vehicle = lock_vehicle_for_entry($pdo, (int) $qr['vehicle_id']);
             if (
                 $reservationRow !== null
                 && (int) $reservationRow['vehicle_id'] === (int) $qr['vehicle_id']
                 && $reservationRow['status'] === 'Confirmed'
-                && new DateTimeImmutable((string) $reservationRow['start_time']) <= new DateTimeImmutable('now')
-                && new DateTimeImmutable((string) $reservationRow['end_time']) > new DateTimeImmutable('now')
             ) {
+                $reservationStart = new DateTimeImmutable((string) $reservationRow['start_time']);
+                $arrivalWindow = reservation_arrival_window(
+                    $reservationStart,
+                    $earlyArrivalMinutes,
+                    $graceMinutes
+                );
+                $now = new DateTimeImmutable('now');
+                if ($now < $arrivalWindow['opens_at'] || $now > $arrivalWindow['closes_at']) {
+                    throw new DomainException(reservation_arrival_window_message(
+                        $reservationStart,
+                        $earlyArrivalMinutes,
+                        $graceMinutes
+                    ));
+                }
+
                 $entry = create_parking_session(
                     $pdo,
                     $qr,
                     (int) $reservationRow['slot_id'],
                     $attendantId,
-                    (int) $reservationRow['reservation_id']
+                    (int) $reservationRow['reservation_id'],
+                    $earlyArrivalMinutes,
+                    $graceMinutes
                 );
                 $consumeReservationQr = $pdo->prepare(
                     "UPDATE qr_codes
@@ -439,10 +607,22 @@ function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): 
                 throw new DomainException('This reservation is not confirmed or does not match the QR code.');
             }
             if (
-                new DateTimeImmutable((string) $reservationRow['start_time']) > new DateTimeImmutable('now')
-                || new DateTimeImmutable((string) $reservationRow['end_time']) <= new DateTimeImmutable('now')
+                new DateTimeImmutable('now') < reservation_arrival_window(
+                    new DateTimeImmutable((string) $reservationRow['start_time']),
+                    $earlyArrivalMinutes,
+                    $graceMinutes
+                )['opens_at']
+                || new DateTimeImmutable('now') > reservation_arrival_window(
+                    new DateTimeImmutable((string) $reservationRow['start_time']),
+                    $earlyArrivalMinutes,
+                    $graceMinutes
+                )['closes_at']
             ) {
-                throw new DomainException('This reservation is outside its arrival window.');
+                throw new DomainException(reservation_arrival_window_message(
+                    new DateTimeImmutable((string) $reservationRow['start_time']),
+                    $earlyArrivalMinutes,
+                    $graceMinutes
+                ));
             }
 
             $entry = create_parking_session(
@@ -450,7 +630,9 @@ function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): 
                 $qr,
                 (int) $reservationRow['slot_id'],
                 $attendantId,
-                (int) $reservationRow['reservation_id']
+                (int) $reservationRow['reservation_id'],
+                $earlyArrivalMinutes,
+                $graceMinutes
             );
             record_activity($pdo, $attendantId, 'qr_scan_reservation_entry_success');
             $pdo->commit();
@@ -485,36 +667,16 @@ function scan_attendant_qr_token(PDO $pdo, string $rawToken, int $attendantId): 
             throw new DomainException('This session QR code is not linked to an active parking session.');
         }
 
-        $exitTimeQuery = $pdo->prepare('SELECT CURRENT_TIMESTAMP');
-        $exitTimeQuery->execute();
-        $exitTime = (new DateTimeImmutable((string) $exitTimeQuery->fetchColumn()))
-            ->format('Y-m-d H:i:s');
-        $feeCents = current_session_fee_cents($pdo, $session, $exitTime);
-        $rateQuery = $pdo->prepare(
-            'SELECT hourly_rate
-            FROM parking_rates
-            WHERE vehicle_type = :vehicle_type AND is_active = 1
-            LIMIT 1'
+        $checkout = active_session_checkout_result(
+            $pdo,
+            $session,
+            $token,
+            $attendantId,
+            'Session verified. Record payment to complete checkout.'
         );
-        $rateQuery->execute(['vehicle_type' => (string) $session['vehicle_type']]);
-        $hourlyRate = $rateQuery->fetchColumn();
-        if ($hourlyRate === false) {
-            throw new DomainException('No active hourly rate is configured for this vehicle type.');
-        }
-        record_activity($pdo, $attendantId, 'qr_scan_checkout_quote_shown');
         $pdo->commit();
 
-        return [
-            'ok' => true,
-            'type' => 'Session',
-            'message' => 'Session verified. Record payment to complete checkout.',
-            'session_id' => (int) $session['session_id'],
-            'plate_number' => (string) $session['plate_number'],
-            'fee_cents' => $feeCents,
-            'hourly_rate' => (string) $hourlyRate,
-            'token' => $token,
-            'checkout_required' => true,
-        ];
+        return $checkout;
     } catch (DomainException $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -576,6 +738,7 @@ function confirm_vehicle_entry(PDO $pdo, string $rawToken, int $slotId, int $att
             throw new DomainException('Vehicle QR code was not found.');
         }
         $qr = lock_qr_by_id($pdo, (int) $qrId);
+        verify_qr_token_matches_row($token, $qr);
         if ($qr['token_type'] !== 'Vehicle' || (int) $qr['is_single_use'] !== 0) {
             throw new DomainException('Scan a permanent vehicle QR code to assign a walk-in slot.');
         }

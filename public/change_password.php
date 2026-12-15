@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 $user = require_authenticated_user();
 if (!forced_password_change_enabled() || !$user['must_change_password']) {
     redirect_to_dashboard();
@@ -77,14 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pageTitle = 'Change password';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="page-shell">
     <section class="auth-layout">
         <div class="intro">
             <p class="eyebrow">Account security</p>
             <h1>Set a new password to continue.</h1>
-            <p class="intro-copy">This local test account must use a new password before accessing the rest of PARKWISE.</p>
+            <p class="intro-copy">This local test account must use a new password before accessing the rest of ParkEase.</p>
         </div>
         <div class="panel form-panel">
             <p class="eyebrow">Password update required</p>
@@ -115,4 +115,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         </div>
     </section>
 </main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

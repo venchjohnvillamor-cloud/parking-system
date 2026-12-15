@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('customer');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'payments.php';
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'customer_portal.php';
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'reservations.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'payments.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'customer_portal.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'reservations.php';
 header('Cache-Control: no-store, private');
 
 $user = current_user();
@@ -32,7 +32,7 @@ $reservationsQuery = $pdo->prepare(
     INNER JOIN parking_locations AS l ON l.location_id = s.location_id
     INNER JOIN vehicles AS v ON v.vehicle_id = r.vehicle_id
     WHERE r.user_id = :user_id
-        AND r.status IN ('Pending', 'Confirmed', 'Checked-in')
+        AND r.status IN ('Pending', 'Confirmed')
     ORDER BY r.start_time, r.reservation_id"
 );
 $reservationsQuery->execute(['user_id' => $customerId]);
@@ -49,14 +49,15 @@ $activeSessionQuery = $pdo->prepare(
     WHERE v.user_id = :user_id
         AND ps.status = 'Active'
         AND ps.exit_time IS NULL
-        AND ps.is_test_data = 0
     ORDER BY ps.entry_time DESC, ps.session_id DESC
-    LIMIT 1"
+    "
 );
 $activeSessionQuery->execute(['user_id' => $customerId]);
-$activeSession = $activeSessionQuery->fetch();
-$activeSessionFeeError = null;
-if ($activeSession !== false) {
+$activeSessions = $activeSessionQuery->fetchAll();
+foreach ($activeSessions as &$activeSession) {
+    $activeSession['estimated_fee_cents'] = null;
+    $activeSession['hourly_rate_cents'] = null;
+    $activeSession['fee_error'] = null;
     try {
         $activeSession['estimated_fee_cents'] = current_session_fee_cents(
             $pdo,
@@ -76,11 +77,10 @@ if ($activeSession !== false) {
         }
         $activeSession['hourly_rate_cents'] = parking_rate_to_cents((string) $hourlyRate);
     } catch (DomainException | InvalidArgumentException $exception) {
-        $activeSession['estimated_fee_cents'] = null;
-        $activeSession['hourly_rate_cents'] = null;
-        $activeSessionFeeError = $exception->getMessage();
+        $activeSession['fee_error'] = $exception->getMessage();
     }
 }
+unset($activeSession);
 
 $historyQuery = $pdo->prepare(
     "SELECT ps.session_id, ps.entry_time, ps.exit_time, ps.total_fee,
@@ -122,9 +122,9 @@ $paymentsQuery->execute(['user_id' => $customerId]);
 $paymentHistory = $paymentsQuery->fetchAll();
 
 $availableCount = array_sum(array_column($availability, 'available_count'));
-$activeReservationCount = count($reservations);
+$upcomingReservationCount = count($reservations);
 $pageTitle = 'Customer dashboard';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="page-shell dashboard-shell customer-dashboard">
     <section>
@@ -150,7 +150,8 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     <?php foreach ($availability as $location): ?>
                         <article class="panel customer-location-card" data-availability-location="<?= (int) $location['location_id'] ?>">
                             <div class="customer-location-heading">
-                                <div><p class="eyebrow"><?= h((string) $location['address']) ?></p><h3><?= h((string) $location['location_name']) ?></h3></div>
+                                <div><p class="eyebrow"><?= h((string) $location['location_code']) ?> · <?= h((string) $location['address']) ?></p><h3><?= h((string) $location['location_name']) ?></h3></div>
+                                <span class="customer-location-status"><?= h((string) $location['status']) ?></span>
                                 <span class="customer-availability-count" data-availability-count>
                                     <?= (int) $location['available_count'] ?> available of <?= (int) $location['total_count'] ?>
                                 </span>
@@ -159,6 +160,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                 <?= h((string) $location['parking_type']) ?>
                                 · <?= h(substr((string) $location['opening_time'], 0, 5)) ?>
                                 – <?= h(substr((string) $location['closing_time'], 0, 5)) ?>
+                                · <?= (int) $location['capacity_count'] ?> / <?= (int) $location['max_slots'] ?> slots
                             </p>
                             <a class="table-link" href="reservations.php?location_id=<?= (int) $location['location_id'] ?>">Reserve a slot <span aria-hidden="true">→</span></a>
                         </article>
@@ -183,7 +185,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                             <h3><?= h((string) $vehicle['plate_number']) ?></h3>
                             <p><?= h((string) ($vehicle['model'] ?: 'Vehicle')) ?><?= $vehicle['color'] !== null && $vehicle['color'] !== '' ? ' · ' . h((string) $vehicle['color']) : '' ?></p>
                             <div class="customer-card-actions">
-                                <a class="button button-primary button-small" href="vehicle_qr.php?vehicle_id=<?= (int) $vehicle['vehicle_id'] ?>">View QR code</a>
+                                <a class="button button-primary button-small" href="vehicle_qr.php?vehicle_id=<?= (int) $vehicle['vehicle_id'] ?>">Show QR</a>
                                 <a class="button button-secondary button-small" href="vehicles.php">Manage vehicle</a>
                             </div>
                         </article>
@@ -194,8 +196,8 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
 
         <section class="customer-portal-section" aria-labelledby="reservation-heading">
             <div class="section-title-row">
-                <div><p class="eyebrow">Upcoming arrivals</p><h2 id="reservation-heading">Active reservations</h2></div>
-                <span><?= (int) $activeReservationCount ?></span>
+                <div><p class="eyebrow">Upcoming arrivals</p><h2 id="reservation-heading">Upcoming arrivals</h2></div>
+                <span><?= (int) $upcomingReservationCount ?></span>
             </div>
             <?php if ($reservations === []): ?>
                 <div class="empty-state"><h2>No active reservations</h2><p>When you reserve a slot, its arrival details and QR access link will appear here.</p><a class="button button-primary" href="reservations.php">Reserve a slot</a></div>
@@ -208,6 +210,11 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                 <p class="eyebrow"><?= h((string) $reservation['location_name']) ?> · <?= $reservation['floor'] !== null ? h((string) $reservation['floor']) . ' · ' : '' ?><?= h((string) $reservation['slot_number']) ?></p>
                                 <h3><?= h((string) $reservation['plate_number']) ?></h3>
                                 <p><?= h($reservationStart->format('M j, Y · g:i A')) ?> · <?= h((string) $reservation['vehicle_type']) ?></p>
+                                <p><?= h(reservation_arrival_window_message(
+                                    $reservationStart,
+                                    $settings['reservation_early_arrival_minutes'],
+                                    $settings['reservation_grace_minutes']
+                                )) ?></p>
                             </div>
                             <span class="booking-status booking-status--<?= h(strtolower(str_replace(' ', '-', (string) $reservation['status']))) ?>"><?= h((string) $reservation['status']) ?></span>
                             <a class="button button-secondary button-small" href="reservations.php#my-reservations">Manage reservation QR</a>
@@ -219,36 +226,41 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
 
         <section class="customer-portal-section" aria-labelledby="current-session-heading">
             <div class="section-title-row">
-                <div><p class="eyebrow">On-site parking</p><h2 id="current-session-heading">Current parking session</h2></div>
+                <div><p class="eyebrow">On-site parking</p><h2 id="current-session-heading">Current parking sessions</h2></div>
+                <span><?= count($activeSessions) ?> active</span>
             </div>
-            <?php if ($activeSession === false): ?>
-                <div class="empty-state"><h2>No active parking session</h2><p>When an attendant checks in one of your vehicles, its timer and estimated fee will appear here.</p></div>
+            <?php if ($activeSessions === []): ?>
+                <div class="empty-state"><h2>No active parking sessions</h2><p>When an attendant checks in your vehicles, their timers and estimated fees will appear here.</p></div>
             <?php else: ?>
-                <?php
-                $entryDate = new DateTimeImmutable((string) $activeSession['entry_time']);
-                $feeAttributes = ' data-session-timer data-entry-time="' . (int) ($entryDate->getTimestamp() * 1000) . '"';
-                if ($activeSession['hourly_rate_cents'] !== null) {
-                    $feeAttributes .= ' data-hourly-rate-cents="' . (int) $activeSession['hourly_rate_cents'] . '"';
-                }
-                ?>
-                <article class="panel customer-current-session"<?= $feeAttributes ?>>
-                    <div class="customer-current-session-heading">
-                        <div><p class="eyebrow"><?= h((string) $activeSession['location_name']) ?> · <?= $activeSession['floor'] !== null ? h((string) $activeSession['floor']) . ' · ' : '' ?><?= h((string) $activeSession['slot_number']) ?></p><h3><?= h((string) $activeSession['plate_number']) ?></h3></div>
-                        <span class="booking-status booking-status--active">Parked</span>
-                    </div>
-                    <dl class="booking-facts">
-                        <div><dt>Entry time</dt><dd><?= h($entryDate->format('M j, Y · g:i:s A')) ?></dd></div>
-                        <div><dt>Parking duration</dt><dd data-session-duration>Calculating…</dd></div>
-                        <div><dt>Estimated fee</dt><dd data-session-fee>
-                            <?php if ($activeSessionFeeError !== null): ?>
-                                <?= h($activeSessionFeeError) ?>
-                            <?php else: ?>
-                                PHP <?= h(parking_format_cents((int) $activeSession['estimated_fee_cents'])) ?>
-                            <?php endif; ?>
-                        </dd></div>
-                    </dl>
-                    <p class="customer-session-note">Fee is estimated at the active hourly rate and rounded up by the hour. The final amount is confirmed at checkout.</p>
-                </article>
+                <div class="customer-record-list">
+                    <?php foreach ($activeSessions as $activeSession): ?>
+                        <?php
+                        $entryDate = new DateTimeImmutable((string) $activeSession['entry_time']);
+                        $feeAttributes = ' data-session-timer data-entry-time="' . (int) ($entryDate->getTimestamp() * 1000) . '"';
+                        if ($activeSession['hourly_rate_cents'] !== null) {
+                            $feeAttributes .= ' data-hourly-rate-cents="' . (int) $activeSession['hourly_rate_cents'] . '"';
+                        }
+                        ?>
+                        <article class="panel customer-current-session"<?= $feeAttributes ?>>
+                            <div class="customer-current-session-heading">
+                                <div><p class="eyebrow"><?= h((string) $activeSession['location_name']) ?> · <?= $activeSession['floor'] !== null ? h((string) $activeSession['floor']) . ' · ' : '' ?><?= h((string) $activeSession['slot_number']) ?></p><h3><?= h((string) $activeSession['plate_number']) ?></h3></div>
+                                <span class="booking-status booking-status--active">Parked</span>
+                            </div>
+                            <dl class="booking-facts">
+                                <div><dt>Entry time</dt><dd><?= h($entryDate->format('M j, Y · g:i:s A')) ?></dd></div>
+                                <div><dt>Parking duration</dt><dd data-session-duration>Calculating…</dd></div>
+                                <div><dt>Estimated fee</dt><dd data-session-fee>
+                                    <?php if ($activeSession['fee_error'] !== null): ?>
+                                        <?= h((string) $activeSession['fee_error']) ?>
+                                    <?php else: ?>
+                                        PHP <?= h(parking_format_cents((int) $activeSession['estimated_fee_cents'])) ?>
+                                    <?php endif; ?>
+                                </dd></div>
+                            </dl>
+                            <p class="customer-session-note">Fee is estimated at the active hourly rate and rounded up by the hour. The final amount is confirmed at checkout.</p>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
             <?php endif; ?>
         </section>
 
@@ -323,4 +335,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
     </section>
 </main>
 <script src="assets/js/customer-portal.js" defer></script>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

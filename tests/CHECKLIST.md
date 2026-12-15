@@ -1,4 +1,4 @@
-# PARKWISE Step 11 Security and Functional Checklist
+# ParkEase Step 13 Security and Functional Checklist
 
 Run destructive or concurrent scenarios only against a disposable local
 database. Back it up first. Do not use production customer or payment data.
@@ -10,10 +10,10 @@ database. Back it up first. Do not use production customer or payment data.
 - [x] Run `composer audit`.
 - [x] Run `git diff --check`.
 - [x] Source-only security review of role gates, CSRF, prepared queries, output
-  encoding, customer ownership checks, uploads, QR flows, and requested
+  encoding, customer ownership checks, QR flows, and requested
   parking cases: no confirmed vulnerabilities reported. The abuse cases were
   assessed statically, not exercised against a running database.
-- [ ] Run these checks against the installed Step 10 schema and authenticated
+- [ ] Run these checks against the installed Step 13 schema and authenticated
   admin, attendant, and customer accounts. Record environment and result below.
 
 ## Role access and customer-data isolation
@@ -58,16 +58,39 @@ database. Back it up first. Do not use production customer or payment data.
 - [ ] Confirm report exports treat user/database text as strings, not
   spreadsheet formulas.
 
-## Upload validation
+## Location capacity and slot grid
 
-- [ ] Upload a valid JPEG and PNG below the 5 MB limit; confirm the server
-  renames each file and displays it correctly.
-- [ ] Reject files larger than 5 MB, PHP/HTML/SVG files, and renamed executable
-  files whose actual MIME type is not an allowed image.
-- [ ] Submit a missing upload, upload error, and invalid location ID. Confirm
-  a clear error and no invalid database path is saved.
-- [ ] Confirm uploaded files cannot execute as PHP and stored filenames do
-  not preserve attacker-controlled paths or names.
+- [ ] Apply `parkwise_step13_remove_lot_maps_and_limit_slots.sql` to a
+  disposable Step 12 database after making a backup. Confirm coordinate,
+  image-path, and slot-position columns are removed and the default
+  `max_slots_per_location` setting is 20.
+- [ ] Confirm no role/page loads Leaflet or shows a map, directions link, lot
+  picture, upload form, or slot-position editor.
+- [ ] As a customer, check the text-only location cards and slot grid at
+  360px, 768px, and 1280px. Confirm floors group slots when present, statuses
+  have text labels, only Available slots have a Select link, and the grid uses
+  two, four, and five columns respectively.
+- [ ] As an admin, check location capacity on the location list, location
+  details, and slot-management page. Confirm Maintenance slots count toward
+  the configured limit.
+- [ ] With a 20-slot limit, add one slot when 19 exist, then confirm Add slot
+  and Bulk add are disabled at 20. Submit a crafted POST while full and
+  confirm the server rejects it.
+- [ ] Try a bulk request containing existing numbers and new numbers. Confirm
+  existing numbers are counted as skipped, and reject the entire request if
+  the number of new slots exceeds remaining capacity.
+- [ ] Try a bulk range over 200 numbers and confirm it is rejected. Test the
+  setting boundaries: 1 and 500 save; 0, 501, fractions, and non-numeric
+  input are rejected.
+- [ ] On a disposable database, run
+  `php app/cli/trim_slots_to_limit.php --dry-run` and verify it lists the
+  deletion plan without writes. Check it retains every slot with session or
+  reservation history and every Occupied or Reserved slot, and keeps the
+  lowest natural slot numbers for remaining capacity.
+- [ ] Test a location with more protected slots than the limit. Confirm the
+  tool reports it and makes no changes. Then run `--apply` on a separate
+  disposable fixture and confirm each deletion is logged in `activity_logs`
+  and no protected slot is removed.
 
 ## QR and parking-flow abuse cases
 

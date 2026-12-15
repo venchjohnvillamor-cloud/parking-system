@@ -15,6 +15,37 @@ function reservation_expiry(DateTimeInterface $startTime, int $graceMinutes): Da
         ->modify('+' . $graceMinutes . ' minutes');
 }
 
+function reservation_arrival_window(
+    DateTimeInterface $startTime,
+    int $earlyArrivalMinutes,
+    int $graceMinutes
+): array {
+    if ($earlyArrivalMinutes < 0) {
+        throw new InvalidArgumentException('Early arrival minutes cannot be negative.');
+    }
+
+    $start = DateTimeImmutable::createFromInterface($startTime);
+
+    return [
+        'opens_at' => $start->modify('-' . $earlyArrivalMinutes . ' minutes'),
+        'closes_at' => reservation_expiry($start, $graceMinutes),
+    ];
+}
+
+function reservation_arrival_window_message(
+    DateTimeInterface $startTime,
+    int $earlyArrivalMinutes,
+    int $graceMinutes
+): string {
+    $window = reservation_arrival_window($startTime, $earlyArrivalMinutes, $graceMinutes);
+    $format = $window['opens_at']->format('Y-m-d') === $window['closes_at']->format('Y-m-d')
+        ? 'g:i A'
+        : 'M j, Y · g:i A';
+
+    return 'You can arrive between ' . $window['opens_at']->format($format)
+        . ' and ' . $window['closes_at']->format($format) . '.';
+}
+
 function reservation_fits_location_hours(
     DateTimeInterface $startTime,
     DateTimeInterface $endTime,
@@ -63,7 +94,64 @@ function reservation_may_be_cancelled(
     $start = DateTimeImmutable::createFromInterface($startTime);
     $cutoff = $currentTime->modify('+' . $cutoffMinutes . ' minutes');
 
-    return $cutoffMinutes === 0 ? $start > $cutoff : $start >= $cutoff;
+    return $start > $cutoff;
+}
+
+function reservation_cancellation_block_reason(
+    string $status,
+    DateTimeInterface $startTime,
+    int $cutoffMinutes,
+    ?DateTimeInterface $now = null
+): ?string {
+    if (!in_array($status, ['Pending', 'Confirmed'], true)) {
+        return reservation_cancellation_timing_message($status, $startTime, $cutoffMinutes, $now);
+    }
+    if ($cutoffMinutes < -1) {
+        throw new InvalidArgumentException('Cancellation cutoff must be -1 or greater.');
+    }
+    if ($cutoffMinutes === -1 || !reservation_may_be_cancelled($startTime, $cutoffMinutes, $now)) {
+        return reservation_cancellation_timing_message($status, $startTime, $cutoffMinutes, $now);
+    }
+
+    return null;
+}
+
+function reservation_cancellation_timing_message(
+    string $status,
+    DateTimeInterface $startTime,
+    int $cutoffMinutes,
+    ?DateTimeInterface $now = null
+): string {
+    if (!in_array($status, ['Pending', 'Confirmed'], true)) {
+        return match ($status) {
+            'Checked-in' => 'This reservation has been checked in and cannot be cancelled.',
+            'Completed' => 'Completed reservations cannot be cancelled.',
+            'Cancelled' => 'This reservation is already cancelled.',
+            'Expired' => 'Expired reservations cannot be cancelled.',
+            default => 'This reservation can no longer be cancelled.',
+        };
+    }
+    if ($cutoffMinutes < -1) {
+        throw new InvalidArgumentException('Cancellation cutoff must be -1 or greater.');
+    }
+    if ($cutoffMinutes === -1) {
+        return 'Customer cancellation is disabled for this reservation.';
+    }
+
+    $start = DateTimeImmutable::createFromInterface($startTime);
+    $deadline = $start->modify('-' . $cutoffMinutes . ' minutes');
+    $currentTime = $now === null
+        ? new DateTimeImmutable('now')
+        : DateTimeImmutable::createFromInterface($now);
+    $state = $currentTime >= $deadline ? 'closed' : 'closes';
+    $timeFormat = $deadline->format('Y-m-d') === $start->format('Y-m-d')
+        ? 'g:i A'
+        : 'M j, Y · g:i A';
+    $message = 'Cancellation ' . $state . ' at ' . $deadline->format($timeFormat);
+
+    return $cutoffMinutes === 0
+        ? $message . ' (the reservation start time).'
+        : $message . ', ' . $cutoffMinutes . ' minutes before the start time.';
 }
 
 function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
@@ -81,7 +169,7 @@ function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
         "SELECT DISTINCT slot_id
         FROM reservations
         WHERE status IN ('Pending', 'Confirmed')
-            AND start_time <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
+            AND start_time < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
         ORDER BY slot_id"
     );
     $expiredSlots->execute();
@@ -105,7 +193,7 @@ function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
                 FROM reservations
                 WHERE slot_id = :slot_id
                     AND status IN ('Pending', 'Confirmed')
-                    AND start_time <= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
+                    AND start_time < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
                 FOR UPDATE"
             );
             $expiredReservations->execute(['slot_id' => (int) $slotId]);
@@ -144,9 +232,19 @@ function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
                             SELECT 1
                             FROM reservations AS r
                             WHERE r.slot_id = :reservation_slot_id
-                                AND r.status IN ('Pending', 'Confirmed', 'Checked-in')
-                                AND r.start_time <= CURRENT_TIMESTAMP
-                                AND r.end_time > CURRENT_TIMESTAMP
+                                AND (
+                                    r.status IN ('Pending', 'Confirmed')
+                                    OR (
+                                        r.status = 'Checked-in'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM parking_sessions AS rps
+                                            WHERE rps.reservation_id = r.reservation_id
+                                                AND rps.status = 'Active'
+                                                AND rps.exit_time IS NULL
+                                        )
+                                    )
+                                )
                         )
                         AND NOT EXISTS (
                             SELECT 1
@@ -182,6 +280,7 @@ function create_parkwise_reservation(
     int $slotId,
     DateTimeImmutable $startTime,
     int $graceMinutes,
+    int $earlyArrivalMinutes = 15,
     ?int $expectedLocationId = null
 ): array {
     if (
@@ -196,8 +295,11 @@ function create_parkwise_reservation(
         throw new InvalidArgumentException('Reservation time must be in the future.');
     }
 
-    $expiry = reservation_expiry($startTime, $graceMinutes);
+    $arrivalWindow = reservation_arrival_window($startTime, $earlyArrivalMinutes, $graceMinutes);
+    $expiry = $arrivalWindow['closes_at'];
     $endTime = $expiry > $startTime ? $expiry : $startTime->modify('+1 second');
+    $earlyInterval = (string) $earlyArrivalMinutes;
+    $graceInterval = (string) $graceMinutes;
 
     $pdo->beginTransaction();
     try {
@@ -221,8 +323,8 @@ function create_parkwise_reservation(
             throw new DomainException('Choose an active parking location and one of its slots.');
         }
         if (!reservation_fits_location_hours(
-            $startTime,
-            $endTime,
+            $arrivalWindow['opens_at'],
+            $arrivalWindow['closes_at'],
             (string) $slot['opening_time'],
             (string) $slot['closing_time']
         )) {
@@ -243,6 +345,33 @@ function create_parkwise_reservation(
             throw new DomainException('Choose a vehicle registered to your account.');
         }
 
+        $activeVehicleReservation = $pdo->prepare(
+            "SELECT r.reservation_id
+            FROM reservations AS r
+            WHERE r.vehicle_id = :vehicle_id
+                AND (
+                    r.status IN ('Pending', 'Confirmed')
+                    OR (
+                        r.status = 'Checked-in'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM parking_sessions AS ps
+                            WHERE ps.reservation_id = r.reservation_id
+                                AND ps.status = 'Active'
+                                AND ps.exit_time IS NULL
+                        )
+                    )
+                )
+            LIMIT 1
+            FOR UPDATE"
+        );
+        $activeVehicleReservation->execute(['vehicle_id' => $vehicleId]);
+        if ($activeVehicleReservation->fetchColumn() !== false) {
+            throw new DomainException(
+                'This vehicle already has an active reservation. Use another vehicle or cancel the existing reservation first.'
+            );
+        }
+
         $activeSession = $pdo->prepare(
             "SELECT session_id
             FROM parking_sessions
@@ -258,19 +387,31 @@ function create_parkwise_reservation(
         }
 
         $overlap = $pdo->prepare(
-            "SELECT reservation_id
-            FROM reservations
-            WHERE slot_id = :slot_id
-                AND status IN ('Pending', 'Confirmed', 'Checked-in')
-                AND start_time < :candidate_end
-                AND end_time > :candidate_start
+            "SELECT r.reservation_id
+            FROM reservations AS r
+            WHERE r.slot_id = :slot_id
+                AND (
+                    r.status IN ('Pending', 'Confirmed')
+                    OR (
+                        r.status = 'Checked-in'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM parking_sessions AS ps
+                            WHERE ps.reservation_id = r.reservation_id
+                                AND ps.status = 'Active'
+                                AND ps.exit_time IS NULL
+                        )
+                    )
+                )
+                AND DATE_SUB(r.start_time, INTERVAL {$earlyInterval} MINUTE) <= :candidate_end
+                AND DATE_ADD(r.start_time, INTERVAL {$graceInterval} MINUTE) >= :candidate_start
             LIMIT 1
             FOR UPDATE"
         );
         $overlap->execute([
             'slot_id' => $slotId,
-            'candidate_end' => $endTime->format('Y-m-d H:i:s'),
-            'candidate_start' => $startTime->format('Y-m-d H:i:s'),
+            'candidate_end' => $arrivalWindow['closes_at']->format('Y-m-d H:i:s'),
+            'candidate_start' => $arrivalWindow['opens_at']->format('Y-m-d H:i:s'),
         ]);
         if ($overlap->fetchColumn() !== false) {
             throw new DomainException('That slot already has a reservation during this time.');
@@ -296,7 +437,7 @@ function create_parkwise_reservation(
             $vehicleId,
             'reservation',
             $reservationId,
-            $expiry
+            $expiry->modify('+1 second')
         );
         record_activity($pdo, $customerId, 'reservation_created');
         $pdo->commit();
@@ -328,8 +469,29 @@ function cancel_parkwise_reservation(
 
     $pdo->beginTransaction();
     try {
+        $slotLookup = $pdo->prepare(
+            'SELECT slot_id
+            FROM reservations
+            WHERE reservation_id = :reservation_id AND user_id = :user_id'
+        );
+        $slotLookup->execute([
+            'reservation_id' => $reservationId,
+            'user_id' => $customerId,
+        ]);
+        $slotId = $slotLookup->fetchColumn();
+        if ($slotId === false) {
+            throw new DomainException('Reservation was not found.');
+        }
+        $lockSlot = $pdo->prepare(
+            'SELECT slot_id FROM parking_slots WHERE slot_id = :slot_id FOR UPDATE'
+        );
+        $lockSlot->execute(['slot_id' => (int) $slotId]);
+        if ($lockSlot->fetchColumn() === false) {
+            throw new DomainException('The reservation slot was not found.');
+        }
+
         $reservation = $pdo->prepare(
-            'SELECT reservation_id, start_time, status
+            'SELECT reservation_id, slot_id, start_time, status
             FROM reservations
             WHERE reservation_id = :reservation_id AND user_id = :user_id
             FOR UPDATE'
@@ -342,14 +504,13 @@ function cancel_parkwise_reservation(
         if ($row === false) {
             throw new DomainException('Reservation was not found.');
         }
-        if (!in_array($row['status'], ['Pending', 'Confirmed'], true)) {
-            throw new DomainException('This reservation can no longer be cancelled.');
-        }
-        if (!reservation_may_be_cancelled(
+        $blockReason = reservation_cancellation_block_reason(
+            (string) $row['status'],
             new DateTimeImmutable((string) $row['start_time']),
             $cutoffMinutes
-        )) {
-            throw new DomainException('The cancellation cutoff has passed for this reservation.');
+        );
+        if ($blockReason !== null) {
+            throw new DomainException($blockReason);
         }
 
         $cancel = $pdo->prepare(
@@ -369,7 +530,128 @@ function cancel_parkwise_reservation(
                 AND status = 'Active'"
         );
         $revokeQr->execute(['reservation_id' => $reservationId]);
+        release_reservation_slot_if_unused($pdo, (int) $row['slot_id']);
         record_activity($pdo, $customerId, 'reservation_cancelled');
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+function release_reservation_slot_if_unused(PDO $pdo, int $slotId): void
+{
+    $release = $pdo->prepare(
+        "UPDATE parking_slots
+        SET status = 'Available'
+        WHERE slot_id = :slot_id
+            AND status = 'Reserved'
+            AND NOT EXISTS (
+                SELECT 1
+                FROM parking_sessions AS ps
+                WHERE ps.slot_id = :session_slot_id
+                    AND ps.status = 'Active'
+                    AND ps.exit_time IS NULL
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM reservations AS r
+                WHERE r.slot_id = :reservation_slot_id
+                    AND (
+                        r.status IN ('Pending', 'Confirmed')
+                        OR (
+                            r.status = 'Checked-in'
+                            AND EXISTS (
+                                SELECT 1
+                                FROM parking_sessions AS rps
+                                WHERE rps.reservation_id = r.reservation_id
+                                    AND rps.status = 'Active'
+                                    AND rps.exit_time IS NULL
+                            )
+                        )
+                    )
+            )"
+    );
+    $release->execute([
+        'slot_id' => $slotId,
+        'session_slot_id' => $slotId,
+        'reservation_slot_id' => $slotId,
+    ]);
+}
+
+function cancel_parkwise_reservation_as_admin(
+    PDO $pdo,
+    int $adminId,
+    int $reservationId,
+    string $reason
+): void {
+    $reason = trim($reason);
+    if ($adminId < 1 || $reservationId < 1) {
+        throw new InvalidArgumentException('Administrator and reservation IDs must be positive.');
+    }
+    if ($reason === '' || strlen($reason) > 500) {
+        throw new DomainException('Enter an administrator cancellation reason of 1 to 500 characters.');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $slotLookup = $pdo->prepare(
+            'SELECT slot_id FROM reservations WHERE reservation_id = :reservation_id'
+        );
+        $slotLookup->execute(['reservation_id' => $reservationId]);
+        $slotId = $slotLookup->fetchColumn();
+        if ($slotId === false) {
+            throw new DomainException('Reservation was not found.');
+        }
+        $lockSlot = $pdo->prepare(
+            'SELECT slot_id FROM parking_slots WHERE slot_id = :slot_id FOR UPDATE'
+        );
+        $lockSlot->execute(['slot_id' => (int) $slotId]);
+        if ($lockSlot->fetchColumn() === false) {
+            throw new DomainException('The reservation slot was not found.');
+        }
+
+        $reservation = $pdo->prepare(
+            'SELECT reservation_id, slot_id, status
+            FROM reservations
+            WHERE reservation_id = :reservation_id
+            FOR UPDATE'
+        );
+        $reservation->execute(['reservation_id' => $reservationId]);
+        $row = $reservation->fetch();
+        if ($row === false) {
+            throw new DomainException('Reservation was not found.');
+        }
+        if (!in_array($row['status'], ['Pending', 'Confirmed'], true)) {
+            throw new DomainException('Only Pending or Confirmed reservations can be cancelled by an administrator.');
+        }
+
+        $cancel = $pdo->prepare(
+            "UPDATE reservations
+            SET status = 'Cancelled', cancellation_reason = :reason
+            WHERE reservation_id = :reservation_id
+                AND status IN ('Pending', 'Confirmed')"
+        );
+        $cancel->execute([
+            'reservation_id' => $reservationId,
+            'reason' => $reason,
+        ]);
+        if ($cancel->rowCount() !== 1) {
+            throw new DomainException('Reservation status changed before it could be cancelled.');
+        }
+
+        $revokeQr = $pdo->prepare(
+            "UPDATE qr_codes
+            SET status = 'Revoked'
+            WHERE reservation_id = :reservation_id
+                AND token_type = 'Reservation'
+                AND status = 'Active'"
+        );
+        $revokeQr->execute(['reservation_id' => $reservationId]);
+        release_reservation_slot_if_unused($pdo, (int) $row['slot_id']);
+        record_activity($pdo, $adminId, 'reservation_cancelled_by_admin');
         $pdo->commit();
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -407,8 +689,72 @@ function issue_parkwise_reservation_qr(PDO $pdo, int $customerId, int $reservati
             new DateTimeImmutable((string) $row['start_time']),
             $settings['reservation_grace_minutes']
         );
-        if ($expiry <= new DateTimeImmutable('now')) {
+        if ($expiry < new DateTimeImmutable('now')) {
             throw new DomainException('The reservation arrival window has expired.');
+        }
+
+        $token = create_temporary_qr_token(
+            $pdo,
+            (int) $row['vehicle_id'],
+            'reservation',
+            $reservationId,
+            $expiry->modify('+1 second')
+        );
+        $pdo->commit();
+
+        return $token;
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+function regenerate_parkwise_reservation_qr(PDO $pdo, int $customerId, int $reservationId): string
+{
+    if ($customerId < 1 || $reservationId < 1) {
+        throw new InvalidArgumentException('Customer and reservation IDs must be positive.');
+    }
+
+    $settings = load_parkwise_system_settings($pdo);
+    $pdo->beginTransaction();
+    try {
+        $reservation = $pdo->prepare(
+            'SELECT reservation_id, vehicle_id, start_time, status
+            FROM reservations
+            WHERE reservation_id = :reservation_id AND user_id = :user_id
+            FOR UPDATE'
+        );
+        $reservation->execute([
+            'reservation_id' => $reservationId,
+            'user_id' => $customerId,
+        ]);
+        $row = $reservation->fetch();
+        if ($row === false || !in_array($row['status'], ['Pending', 'Confirmed'], true)) {
+            throw new DomainException('Only Pending or Confirmed reservations can have their QR regenerated.');
+        }
+
+        $expiry = reservation_expiry(
+            new DateTimeImmutable((string) $row['start_time']),
+            $settings['reservation_grace_minutes']
+        );
+        if ($expiry < new DateTimeImmutable('now')) {
+            throw new DomainException('The reservation arrival window has expired.');
+        }
+
+        $history = $pdo->prepare(
+            "SELECT token_version
+            FROM qr_codes
+            WHERE reservation_id = :reservation_id AND token_type = 'Reservation'
+            ORDER BY token_version DESC, qr_id DESC
+            FOR UPDATE"
+        );
+        $history->execute(['reservation_id' => $reservationId]);
+        $versions = array_map('intval', $history->fetchAll(PDO::FETCH_COLUMN));
+        $version = $versions === [] ? 1 : max($versions) + 1;
+        if ($version > 4294967295) {
+            throw new RuntimeException('The reservation QR version limit has been reached.');
         }
 
         $revokeQr = $pdo->prepare(
@@ -420,14 +766,16 @@ function issue_parkwise_reservation_qr(PDO $pdo, int $customerId, int $reservati
         );
         $revokeQr->execute(['reservation_id' => $reservationId]);
 
-        $token = create_temporary_qr_token(
+        $token = create_temporary_qr_token_at_version(
             $pdo,
             (int) $row['vehicle_id'],
             'reservation',
             $reservationId,
-            $expiry
+            $expiry->modify('+1 second'),
+            true,
+            $version
         );
-        record_activity($pdo, $customerId, 'reservation_qr_reissued');
+        record_activity($pdo, $customerId, 'reservation_qr_regenerated');
         $pdo->commit();
 
         return $token;

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('customer');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'qr_tokens.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'qr_tokens.php';
 header('Cache-Control: no-store, private');
 
 $customerId = (int) current_user()['user_id'];
@@ -41,14 +41,14 @@ if ($vehicle === false) {
 }
 
 $pageTitle = 'Vehicle QR code';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="page-shell dashboard-shell vehicle-qr-page">
     <section>
         <div class="dashboard-heading">
             <p class="eyebrow">Customer account · Vehicle QR</p>
             <h1>Vehicle QR code</h1>
-            <p>This permanent code identifies your vehicle. Keep it private and show it to an authorized PARKWISE attendant.</p>
+            <p>This permanent code identifies your vehicle. Show it to an authorized ParkEase attendant for entry or to open checkout when the vehicle is already parked.</p>
         </div>
         <?php if ($errors !== []): ?>
             <div class="form-error" role="alert"><?php foreach ($errors as $error): ?><p><?= h($error) ?></p><?php endforeach; ?></div>
@@ -66,10 +66,10 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     <?php if ($vehicle['model'] !== null && $vehicle['model'] !== ''): ?><p><?= h((string) $vehicle['model']) ?><?= $vehicle['color'] !== null && $vehicle['color'] !== '' ? ' · ' . h((string) $vehicle['color']) : '' ?></p><?php endif; ?>
                 </div>
                 <?php if (is_string($qrDataUri)): ?>
-                    <img class="vehicle-qr-image" src="<?= h($qrDataUri) ?>" alt="Permanent PARKWISE QR code for vehicle <?= h((string) $vehicle['plate_number']) ?>">
+                    <img class="vehicle-qr-image" src="<?= h($qrDataUri) ?>" alt="Permanent ParkEase QR code for vehicle <?= h((string) $vehicle['plate_number']) ?>">
                     <p class="scanner-token-value">Manual token: <code><?= h((string) $qrToken) ?></code></p>
                 <?php endif; ?>
-                <p class="vehicle-qr-note">This QR image is generated when you open this page. Only its hashed token is stored by PARKWISE.</p>
+                <p class="vehicle-qr-note">This permanent code stays the same for your vehicle. Only its hashed token is stored by ParkEase.</p>
                 <div class="vehicle-qr-actions">
                     <button class="button button-primary" type="button" data-print-qr>Print QR code</button>
                     <a class="button button-secondary" href="vehicles.php">Back to my vehicles</a>
@@ -79,4 +79,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
     </section>
 </main>
 <script src="assets/js/vehicle-qr.js" defer></script>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

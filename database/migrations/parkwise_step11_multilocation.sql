@@ -1,4 +1,4 @@
--- Apply once to an existing PARKWISE database. Back up the database first.
+-- Apply once to an existing ParkEase database. Back up the database first.
 -- Existing locations are preserved and assigned generated unique location codes.
 USE parking_system;
 
@@ -60,8 +60,8 @@ SELECT
     END,
     CASE
         WHEN slot_plan.floor_count = 0 THEN NULL
-        WHEN slot_numbers.slot_index <= 34 THEN 'Level 1'
-        WHEN slot_numbers.slot_index <= 67 THEN 'Level 2'
+        WHEN slot_numbers.slot_index <= CEIL(slot_plan.total_slots / slot_plan.floor_count) THEN 'Level 1'
+        WHEN slot_numbers.slot_index <= CEIL(2 * slot_plan.total_slots / slot_plan.floor_count) THEN 'Level 2'
         ELSE 'Level 3'
     END,
     CASE
@@ -72,11 +72,11 @@ SELECT
     'Available'
 FROM parking_locations AS l
 INNER JOIN (
-    SELECT 'CPP' AS location_code, 50 AS total_slots, 30 AS regular_slots, 18 AS motorcycle_slots, 0 AS floor_count
+    SELECT 'CPP' AS location_code, 20 AS total_slots, 12 AS regular_slots, 7 AS motorcycle_slots, 0 AS floor_count
     UNION ALL
-    SELECT 'CAP', 80, 60, 18, 0
+    SELECT 'CAP', 20, 15, 4, 0
     UNION ALL
-    SELECT 'CPB', 100, 90, 8, 3
+    SELECT 'CPB', 20, 18, 1, 3
 ) AS slot_plan ON slot_plan.location_code = l.location_code
 CROSS JOIN (
     SELECT ones.n + 10 * tens.n + 100 * hundreds.n + 1 AS slot_index

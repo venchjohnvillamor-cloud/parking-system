@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('customer');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'qr_tokens.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'qr_tokens.php';
 
 $customerId = (int) current_user()['user_id'];
 $vehicleTypes = ['Motorcycle', 'Car', 'SUV/Van'];
@@ -246,7 +246,7 @@ $noticeKey = is_string($_GET['created'] ?? null) ? 'created'
 $notice = $notices[$noticeKey] ?? '';
 
 $pageTitle = 'My vehicles';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="page-shell dashboard-shell">
     <section>
@@ -300,7 +300,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                     <div class="empty-state">
                         <span class="empty-state-icon" aria-hidden="true">V</span>
                         <h2>No vehicles yet</h2>
-                        <p>Add your vehicle to create its permanent PARKWISE QR code.</p>
+                        <p>Add your vehicle to create its permanent ParkEase QR code.</p>
                     </div>
                 <?php else: ?>
                     <div class="vehicle-card-list">
@@ -320,7 +320,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                     <?= $vehicle['color'] !== null && $vehicle['color'] !== '' ? h((string) $vehicle['color']) : 'Color not provided' ?>
                                 </p>
                                 <div class="vehicle-card-actions">
-                                    <a class="button button-primary" href="vehicle_qr.php?vehicle_id=<?= $vehicleId ?>">View QR code</a>
+                                    <a class="button button-primary" href="vehicle_qr.php?vehicle_id=<?= $vehicleId ?>">Show QR</a>
                                     <a class="button button-secondary" href="vehicles.php?edit=<?= $vehicleId ?>">Edit</a>
                                     <form method="post" action="vehicles.php">
                                         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
@@ -337,4 +337,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         </div>
     </section>
 </main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

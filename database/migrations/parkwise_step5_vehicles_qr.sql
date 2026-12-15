@@ -1,4 +1,4 @@
--- Apply once to an existing PARKWISE database created before Step 5.
+-- Apply once to an existing ParkEase database created before Step 5.
 -- Back up the database first. New installs already include these changes
 -- in database/schema.sql.
 USE parking_system;

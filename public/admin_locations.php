@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'system_settings.php';
 require_role('admin');
 
+$maxSlotsPerLocation = load_parkwise_system_settings($pdo)['max_slots_per_location'];
 $errors = [];
 $notice = '';
 $actorId = (int) current_user()['user_id'];
@@ -74,7 +76,7 @@ if (isset($_GET['created'])) {
 }
 
 $locationsStatement = $pdo->prepare(
-    "SELECT l.location_id, l.location_name, l.location_code, l.parking_type,
+    "SELECT l.location_id, l.location_name, l.location_code, l.address, l.parking_type,
         l.opening_time, l.closing_time, l.status, l.is_sample_data,
         (SELECT COUNT(*) FROM parking_slots AS s
          WHERE s.location_id = l.location_id) AS total_slots,
@@ -91,7 +93,7 @@ $locations = $locationsStatement->fetchAll();
 $pageTitle = 'Parking Locations';
 $adminLayout = true;
 $adminSection = 'locations';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="admin-page-content">
     <section class="dashboard-heading">
@@ -126,6 +128,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                             <th scope="col">Name</th>
                             <th scope="col">Code</th>
                             <th scope="col">Type</th>
+                            <th scope="col">Address</th>
                             <th scope="col">Total slots</th>
                             <th scope="col">Operating hours</th>
                             <th scope="col">Status</th>
@@ -152,7 +155,8 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                 </th>
                                 <td data-label="Code"><code><?= h((string) $location['location_code']) ?></code></td>
                                 <td data-label="Type"><?= h((string) $location['parking_type']) ?></td>
-                                <td data-label="Total slots"><?= number_format((int) $location['total_slots']) ?></td>
+                                <td data-label="Address"><?= h((string) $location['address']) ?></td>
+                                <td data-label="Total slots"><?= number_format((int) $location['total_slots']) ?> / <?= $maxSlotsPerLocation ?></td>
                                 <td data-label="Operating hours"><?= h(substr((string) $location['opening_time'], 0, 5)) ?>–<?= h(substr((string) $location['closing_time'], 0, 5)) ?></td>
                                 <td data-label="Status">
                                     <span class="location-status-badge location-status-badge--<?= strtolower((string) $location['status']) ?>"><?= h((string) $location['status']) ?></span>
@@ -166,7 +170,7 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
                                     <small><?= $occupiedSlots ?> / <?= $usableSlots ?> usable</small>
                                 </td>
                                 <td class="admin-location-actions" data-label="Actions">
-                                    <a class="button button-small button-secondary" href="admin_location_form.php?id=<?= $locationId ?>">Edit</a>
+                                    <a class="button button-small button-secondary" href="admin_location_form.php?id=<?= $locationId ?>">Location details</a>
                                     <a class="button button-small button-secondary" href="admin_slots.php?location_id=<?= $locationId ?>">View slots</a>
                                     <form method="post" action="admin_locations.php">
                                         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
@@ -186,4 +190,4 @@ require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . '
         <?php endif; ?>
     </section>
 </main>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>

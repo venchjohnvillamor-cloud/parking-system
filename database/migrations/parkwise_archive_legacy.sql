@@ -13,4 +13,4 @@ RENAME TABLE
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- After this script succeeds, import database/schema.sql to create the
--- Parkwise tables and seed location, slots, and sample rates.
+-- ParkEase tables and seed location, slots, and sample rates.

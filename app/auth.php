@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . DIRECTORY_SEPARATOR . 'configuration.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'helpers.php';
 
 function current_user(): ?array
@@ -18,12 +19,12 @@ function forced_password_change_enabled(): bool
         return $enabled;
     }
 
-    $configPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'config.local.php';
+    $configPath = parkwise_config_file_path();
     if (!is_file($configPath)) {
         return $enabled = false;
     }
 
-    $config = require $configPath;
+    $config = parkwise_config();
     if (!is_array($config) || (isset($config['security']) && !is_array($config['security']))) {
         throw new RuntimeException('Local security configuration is invalid.');
     }
@@ -110,7 +111,7 @@ function dashboard_path(string $role): string
 
 function redirect(string $path): never
 {
-    header('Location: ' . $path);
+    header('Location: ' . app_url($path));
     exit;
 }
 

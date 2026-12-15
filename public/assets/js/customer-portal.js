@@ -37,19 +37,22 @@ if (availabilityRoot && availabilityMessage && availabilityTotal && availability
             const titleGroup = document.createElement('div');
             const address = document.createElement('p');
             address.className = 'eyebrow';
-            address.textContent = location.address;
+            address.textContent = `${location.location_code} · ${location.address}`;
             const title = document.createElement('h3');
             title.textContent = location.location_name;
             titleGroup.append(address, title);
             const count = document.createElement('span');
             count.className = 'customer-availability-count';
             count.textContent = `${location.available_count} available of ${location.total_count}`;
-            headingRow.append(titleGroup, count);
+            const status = document.createElement('span');
+            status.className = 'customer-location-status';
+            status.textContent = location.status;
+            headingRow.append(titleGroup, status, count);
             card.append(headingRow);
 
             const meta = document.createElement('p');
             meta.className = 'customer-location-meta';
-            meta.textContent = `${location.parking_type} · ${location.opening_time.slice(0, 5)}–${location.closing_time.slice(0, 5)}`;
+            meta.textContent = `${location.parking_type} · ${location.opening_time.slice(0, 5)}–${location.closing_time.slice(0, 5)} · ${location.capacity_count} / ${location.max_slots} slots`;
             card.append(meta);
 
             const reserveLink = document.createElement('a');
@@ -88,7 +91,7 @@ if (availabilityRoot && availabilityMessage && availabilityTotal && availability
             availabilityMessage.textContent = 'Availability refreshes automatically every 30 seconds.';
         } catch (error) {
             availabilityMessage.textContent = 'Live availability could not refresh. The displayed counts may be out of date.';
-            console.error('PARKWISE availability refresh failed:', error);
+            console.error('ParkEase availability refresh failed:', error);
         } finally {
             refreshPending = false;
         }
@@ -99,8 +102,7 @@ if (availabilityRoot && availabilityMessage && availabilityTotal && availability
     document.addEventListener('visibilitychange', refreshAvailability);
 }
 
-const sessionTimer = document.querySelector('[data-session-timer]');
-if (sessionTimer) {
+document.querySelectorAll('[data-session-timer]').forEach((sessionTimer) => {
     const durationElement = sessionTimer.querySelector('[data-session-duration]');
     const feeElement = sessionTimer.querySelector('[data-session-fee]');
     const entryTime = Number(sessionTimer.dataset.entryTime);
@@ -124,4 +126,4 @@ if (sessionTimer) {
         updateSessionEstimate();
         window.setInterval(updateSessionEstimate, 1000);
     }
-}
+});

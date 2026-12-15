@@ -2,230 +2,497 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'bootstrap.php';
+require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 require_role('admin');
-require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'analytics.php';
+require_once APP_ROOT . DIRECTORY_SEPARATOR . 'analytics.php';
+
+$locations = $pdo->query(
+    'SELECT location_id, location_name, opening_time, closing_time
+    FROM parking_locations
+    ORDER BY location_name, location_id'
+)->fetchAll();
+$locationsById = [];
+foreach ($locations as $location) {
+    $locationsById[(int) $location['location_id']] = $location;
+}
 
 $range = analytics_range($_GET);
-$report = $range['error'] === null ? analytics_report_data($pdo, $range) : null;
-$averageDuration = '—';
-if ($report !== null && $report['average_duration_minutes'] !== null) {
-    $hours = intdiv($report['average_duration_minutes'], 60);
-    $minutes = $report['average_duration_minutes'] % 60;
-    $averageDuration = $hours . 'h ' . $minutes . 'm';
+if (
+    $range['error'] === null
+    && $range['location_id'] !== null
+    && !isset($locationsById[$range['location_id']])
+) {
+    $range['error'] = 'The selected parking location is no longer available.';
 }
+$report = $range['error'] === null ? analytics_report_data($pdo, $range) : null;
+$previousReport = null;
+$comparisonPeriod = '';
+$periodDays = 0;
+if ($report !== null) {
+    $periodDays = (int) $range['from']->diff($range['to'])->days + 1;
+    $previousTo = $range['from']->modify('-1 day');
+    $previousFrom = $previousTo->modify('-' . ($periodDays - 1) . ' days');
+    $previousRange = $range;
+    $previousRange['from'] = $previousFrom;
+    $previousRange['to'] = $previousTo;
+    $previousReport = analytics_report_data($pdo, $previousRange);
+    $comparisonPeriod = $range['period'] === 'today' || $periodDays === 1
+        ? 'previous day'
+        : 'previous ' . $periodDays . ' days';
+}
+
+$compareMetric = static function (
+    ?float $current,
+    ?float $previous,
+    bool $hasPreviousData
+) use ($comparisonPeriod): array {
+    if (!$hasPreviousData || $current === null || $previous === null || $previous <= 0) {
+        return ['text' => 'No data', 'direction' => 'none', 'icon' => ''];
+    }
+
+    $change = (($current - $previous) / abs($previous)) * 100;
+    $direction = $change > 0 ? 'up' : ($change < 0 ? 'down' : 'same');
+    $icon = $direction === 'up'
+        ? 'arrow-up-right'
+        : ($direction === 'down' ? 'arrow-down-right' : 'dash');
+
+    return [
+        'text' => sprintf('%s%d%% vs %s', $change > 0 ? '+' : '', (int) round($change), $comparisonPeriod),
+        'direction' => $direction,
+        'icon' => $icon,
+    ];
+};
 
 $exportParameters = [
     'range' => $range['period'],
     'from' => $range['from']->format('Y-m-d'),
     'to' => $range['to']->format('Y-m-d'),
+    'location_id' => $range['location_id'] === null ? 'all' : (string) $range['location_id'],
     'include_test_data' => $range['include_test_data'] ? '1' : '0',
 ];
 $pdfUrl = 'analytics_export.php?' . http_build_query($exportParameters + ['format' => 'pdf']);
 $excelUrl = 'analytics_export.php?' . http_build_query($exportParameters + ['format' => 'xlsx']);
+
+$chartData = null;
+$hourOptions = range(6, 23);
+$peakHourLabel = null;
+$sparklinePoints = '';
+$monthlyVisible = false;
+if ($report !== null) {
+    if ($range['location_id'] !== null) {
+        $selectedLocation = $locationsById[$range['location_id']];
+        $hourOptions = range(
+            (int) substr((string) $selectedLocation['opening_time'], 0, 2),
+            (int) substr((string) $selectedLocation['closing_time'], 0, 2)
+        );
+    }
+    $hourValues = array_map(
+        static fn(int $hour): int => (int) ($report['checkins_by_hour'][$hour] ?? 0),
+        $hourOptions
+    );
+    if ($hourValues !== [] && max($hourValues) > 0) {
+        $peakHour = $hourOptions[(int) array_search(max($hourValues), $hourValues, true)];
+        $hour12 = $peakHour % 12 === 0 ? 12 : $peakHour % 12;
+        $peakHourLabel = $hour12 . ' ' . ($peakHour < 12 ? 'AM' : 'PM');
+    }
+
+    $revenueValues = $report['daily_revenue']['values'];
+    if ($revenueValues !== []) {
+        $maxRevenue = max(1.0, ...$revenueValues);
+        $lastIndex = count($revenueValues) - 1;
+        $points = [];
+        foreach ($revenueValues as $index => $value) {
+            $x = $lastIndex === 0 ? 60 : ($index / $lastIndex) * 120;
+            $y = 34 - (((float) $value / $maxRevenue) * 28);
+            $points[] = number_format($x, 2, '.', '') . ',' . number_format($y, 2, '.', '');
+        }
+        $sparklinePoints = implode(' ', $points);
+    }
+    $monthlyVisible = $range['from']->format('Y-m') !== $range['to']->format('Y-m');
+
+    $revenueLabels = $report['daily_revenue']['labels'];
+    $revenueChartValues = $revenueValues;
+    if ($periodDays > 31) {
+        $weeklyRevenue = [];
+        foreach ($report['daily_revenue']['dates'] as $index => $date) {
+            $day = new DateTimeImmutable($date, new DateTimeZone('Asia/Manila'));
+            $weekStart = $day->modify('monday this week');
+            $weekKey = $weekStart->format('Y-m-d');
+            if (!isset($weeklyRevenue[$weekKey])) {
+                $weeklyRevenue[$weekKey] = [
+                    'label' => 'Week of ' . $weekStart->format('M j'),
+                    'revenue' => 0.0,
+                ];
+            }
+            $weeklyRevenue[$weekKey]['revenue'] += (float) $revenueValues[$index];
+        }
+        $revenueLabels = array_column(array_values($weeklyRevenue), 'label');
+        $revenueChartValues = array_column(array_values($weeklyRevenue), 'revenue');
+    }
+
+    $chartData = [
+        'revenue' => [
+            'labels' => $revenueLabels,
+            'values' => $revenueChartValues,
+            'dates' => $report['daily_revenue']['dates'],
+            'amounts' => $revenueValues,
+        ],
+        'revenueByLocation' => [
+            'labels' => array_column($report['revenue_by_location'], 'location_name'),
+            'values' => array_column($report['revenue_by_location'], 'revenue'),
+        ],
+        'peakHours' => [
+            'labels' => array_map(
+                static function (int $hour): string {
+                    $hour12 = $hour % 12 === 0 ? 12 : $hour % 12;
+                    return $hour12 . ' ' . ($hour < 12 ? 'AM' : 'PM');
+                },
+                $hourOptions
+            ),
+            'values' => $hourValues,
+            'peak' => $peakHourLabel,
+        ],
+        'occupancy' => [
+            'labels' => array_column($report['daily_occupancy'], 'label'),
+            'values' => array_column($report['daily_occupancy'], 'rate'),
+        ],
+        'vehicleTypes' => [
+            'labels' => array_keys($report['vehicle_types']),
+            'values' => array_values($report['vehicle_types']),
+            'total' => array_sum($report['vehicle_types']),
+        ],
+        'slotUtilization' => [
+            'labels' => array_map(
+                static fn(array $slot): string => $slot['location_name'] . ' · ' . $slot['slot_number'],
+                $report['slot_utilization']
+            ),
+            'values' => array_column($report['slot_utilization'], 'percent'),
+        ],
+        'monthlyRevenue' => [
+            'labels' => $report['monthly_revenue']['labels'],
+            'values' => $report['monthly_revenue']['values'],
+        ],
+    ];
+}
+
+$averageDuration = static function (?int $minutes): string {
+    if ($minutes === null) {
+        return 'No data';
+    }
+    return intdiv($minutes, 60) . 'h ' . ($minutes % 60) . 'm';
+};
+$previousOccupancy = null;
+if ($previousReport !== null && $previousReport['daily_occupancy'] !== []) {
+    $previousOccupancyDay = $previousReport['daily_occupancy'][array_key_last($previousReport['daily_occupancy'])];
+    $previousOccupancy = (float) $previousOccupancyDay['rate'];
+}
 $pageTitle = 'Reports and Analytics';
 $adminLayout = true;
 $adminSection = 'analytics';
-require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
+require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'header.php';
 ?>
 <main class="admin-page-content analytics-page">
-    <section>
-        <div class="analytics-heading">
-            <div>
-                <p class="eyebrow">Admin · Insights</p>
-                <h1>Reports and Analytics</h1>
-                <p>Parking activity and completed payments for the selected period.</p>
-            </div>
-            <?php if ($range['error'] === null): ?>
-                <div class="analytics-export-actions">
-                    <a class="button button-secondary" href="<?= h($pdfUrl) ?>">Export PDF</a>
-                    <a class="button button-primary" href="<?= h($excelUrl) ?>">Export Excel</a>
+    <header class="analytics-heading">
+        <div>
+            <p class="eyebrow">Admin · Insights</p>
+            <h1>Reports and Analytics</h1>
+            <p>Understand paid revenue, parking activity, and capacity at a glance.</p>
+        </div>
+        <?php if ($report !== null): ?>
+            <details class="analytics-export">
+                <summary class="button button-secondary"><i class="bi bi-download" aria-hidden="true"></i> Export <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                <div class="analytics-export-menu">
+                    <a class="button button-secondary" href="<?= h($pdfUrl) ?>"><i class="bi bi-filetype-pdf" aria-hidden="true"></i> PDF</a>
+                    <a class="button button-secondary" href="<?= h($excelUrl) ?>"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel</a>
                 </div>
+            </details>
+        <?php endif; ?>
+    </header>
+
+    <form class="analytics-filter" id="analyticsFilters" method="get" action="analytics.php">
+        <input type="hidden" name="range" id="analyticsRange" value="<?= h($range['period']) ?>">
+        <div class="analytics-range-scroll">
+            <nav class="analytics-range-segments" aria-label="Report date range">
+                <?php foreach (['today' => 'Today', 'last7' => '7 days', 'last30' => '30 days', 'custom' => 'Custom'] as $rangeValue => $rangeLabel): ?>
+                    <button class="<?= $range['period'] === $rangeValue ? 'is-active' : '' ?>"
+                        type="button" data-analytics-range="<?= h($rangeValue) ?>"
+                        aria-pressed="<?= $range['period'] === $rangeValue ? 'true' : 'false' ?>"><?= h($rangeLabel) ?></button>
+                <?php endforeach; ?>
+            </nav>
+        </div>
+        <div class="analytics-location-filter">
+            <label for="analyticsLocation">Location</label>
+            <select id="analyticsLocation" name="location_id">
+                <option value="all" <?= $range['location_id'] === null ? 'selected' : '' ?>>All locations</option>
+                <?php foreach ($locations as $location): ?>
+                    <option value="<?= (int) $location['location_id'] ?>"
+                        <?= $range['location_id'] === (int) $location['location_id'] ? 'selected' : '' ?>>
+                        <?= h((string) $location['location_name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="analytics-custom-dates" id="customDateFields" <?= $range['period'] === 'custom' ? '' : 'hidden' ?>>
+            <label for="analyticsFrom">From</label>
+            <input id="analyticsFrom" name="from" type="date" value="<?= h($range['from']->format('Y-m-d')) ?>">
+            <label for="analyticsTo">To</label>
+            <input id="analyticsTo" name="to" type="date" value="<?= h($range['to']->format('Y-m-d')) ?>">
+        </div>
+        <label class="analytics-sample-switch">
+            <input type="checkbox" name="include_test_data" value="1" <?= $range['include_test_data'] ? 'checked' : '' ?>>
+            <span class="analytics-switch-track" aria-hidden="true"></span>
+            <span>Include sample data</span>
+        </label>
+        <?php if ($range['include_test_data']): ?>
+            <span class="analytics-sample-chip"><i class="bi bi-database-check" aria-hidden="true"></i> Sample data included</span>
+        <?php endif; ?>
+    </form>
+
+    <?php if ($range['error'] !== null): ?>
+        <div class="form-error analytics-error" role="alert"><p><?= h($range['error']) ?></p></div>
+    <?php elseif ($report !== null): ?>
+        <?php
+        $previousHasPayments = $previousReport['paid_transactions'] > 0;
+        $previousHasDuration = $previousReport['average_duration_minutes'] !== null;
+        $previousHasOccupancy = $previousReport['daily_occupancy_has_data'];
+        $revenueChange = $compareMetric(
+            (float) $report['paid_revenue'],
+            (float) $previousReport['paid_revenue'],
+            $previousHasPayments
+        );
+        $paymentsChange = $compareMetric(
+            (float) $report['paid_transactions'],
+            (float) $previousReport['paid_transactions'],
+            $previousHasPayments
+        );
+        $occupancyChange = $compareMetric(
+            (float) $report['occupancy_now'],
+            $previousOccupancy,
+            $previousHasOccupancy
+        );
+        $durationChange = $compareMetric(
+            $report['average_duration_minutes'] === null ? null : (float) $report['average_duration_minutes'],
+            $previousReport['average_duration_minutes'] === null
+                ? null
+                : (float) $previousReport['average_duration_minutes'],
+            $previousHasDuration
+        );
+        $comparisonIcon = static fn(array $change): string => $change['icon'] === ''
+            ? ''
+            : '<i class="bi bi-' . h($change['icon']) . '" aria-hidden="true"></i>';
+        ?>
+        <section class="analytics-kpi-grid" aria-label="Selected period performance">
+            <article class="analytics-kpi-card analytics-kpi-revenue">
+                <span class="analytics-kpi-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span>
+                <span class="analytics-kpi-label">Paid revenue</span>
+                <strong>PHP <?= h(number_format((float) $report['paid_revenue'], 2)) ?></strong>
+                <div class="analytics-kpi-foot">
+                    <small class="analytics-change is-<?= h($revenueChange['direction']) ?>"><?= $comparisonIcon($revenueChange) ?> <?= h($revenueChange['text']) ?></small>
+                    <?php if ($sparklinePoints !== ''): ?>
+                        <svg class="analytics-sparkline" viewBox="0 0 120 36" role="img" aria-label="Revenue trend over the selected period">
+                            <polyline points="<?= h($sparklinePoints) ?>" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                        </svg>
+                    <?php endif; ?>
+                </div>
+            </article>
+            <article class="analytics-kpi-card">
+                <span class="analytics-kpi-icon"><i class="bi bi-credit-card-2-front" aria-hidden="true"></i></span>
+                <span class="analytics-kpi-label">Completed payments</span>
+                <strong><?= number_format((int) $report['paid_transactions']) ?></strong>
+                <small class="analytics-change is-<?= h($paymentsChange['direction']) ?>"><?= $comparisonIcon($paymentsChange) ?> <?= h($paymentsChange['text']) ?></small>
+            </article>
+            <article class="analytics-kpi-card">
+                <span class="analytics-kpi-icon"><i class="bi bi-pie-chart" aria-hidden="true"></i></span>
+                <span class="analytics-kpi-label">Occupancy now</span>
+                <strong><?= h(number_format((float) $report['occupancy_now'], 1)) ?>%</strong>
+                <small class="analytics-kpi-meta"><?= number_format((int) $report['occupied_now']) ?> occupied / <?= number_format((int) $report['usable_slots']) ?> usable</small>
+                <small class="analytics-change is-<?= h($occupancyChange['direction']) ?>"><?= $comparisonIcon($occupancyChange) ?> <?= h($occupancyChange['text']) ?></small>
+            </article>
+            <article class="analytics-kpi-card">
+                <span class="analytics-kpi-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                <span class="analytics-kpi-label">Average parking duration</span>
+                <strong><?= h($averageDuration($report['average_duration_minutes'])) ?></strong>
+                <small class="analytics-kpi-meta"><?= number_format((int) $report['completed_sessions']) ?> completed sessions</small>
+                <small class="analytics-change is-<?= h($durationChange['direction']) ?>"><?= $comparisonIcon($durationChange) ?> <?= h($durationChange['text']) ?></small>
+            </article>
+        </section>
+
+        <div class="analytics-dashboard-grid">
+            <article class="chart-card analytics-span-8">
+                <header class="analytics-chart-heading">
+                    <div><h2>Daily paid revenue</h2><p><?= $periodDays > 31 ? 'Paid revenue grouped by week' : 'Paid revenue grouped by payment date' ?></p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How daily paid revenue is calculated">i</summary>
+                        <p>Sum of Paid payments linked to Completed sessions, grouped by payment date. Amounts are shown in PHP.</p>
+                    </details>
+                </header>
+                <?php if ($report['paid_transactions'] === 0): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-graph-up" aria-hidden="true"></i><strong>No completed sessions in this period</strong><span>Try a longer date range to find paid revenue.</span></div>
+                <?php else: ?>
+                    <div class="analytics-chart-viewport" data-chart-viewport>
+                        <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                        <canvas id="dailyRevenueChart" aria-label="Daily paid revenue in PHP"></canvas>
+                    </div>
+                    <table class="visually-hidden"><caption>Paid revenue by date or week</caption><thead><tr><th>Date or week</th><th>Revenue in PHP</th></tr></thead><tbody>
+                        <?php foreach ($chartData['revenue']['labels'] as $index => $label): ?>
+                            <tr><th scope="row"><?= h($label) ?></th><td><?= h(number_format((float) $chartData['revenue']['values'][$index], 2)) ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <article class="chart-card analytics-span-4">
+                <header class="analytics-chart-heading">
+                    <div><h2>Revenue by location</h2><p>Paid revenue, sorted high to low</p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How revenue by location is calculated">i</summary>
+                        <p>Paid payments linked to Completed sessions, grouped by the session's parking location.</p>
+                    </details>
+                </header>
+                <?php if ($report['revenue_by_location'] === []): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-geo-alt" aria-hidden="true"></i><strong>No completed sessions in this period</strong><span>Try a longer date range to see location revenue.</span></div>
+                <?php else: ?>
+                    <div class="analytics-chart-viewport" data-chart-viewport>
+                        <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <canvas id="revenueByLocationChart" aria-label="Paid revenue by location"></canvas>
+                    </div>
+                    <table class="visually-hidden"><caption>Paid revenue by location</caption><thead><tr><th>Location</th><th>Revenue in PHP</th></tr></thead><tbody>
+                        <?php foreach ($report['revenue_by_location'] as $location): ?>
+                            <tr><th scope="row"><?= h($location['location_name']) ?></th><td><?= h(number_format((float) $location['revenue'], 2)) ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <article class="chart-card analytics-span-6">
+                <header class="analytics-chart-heading">
+                    <div><h2>Peak entry hours</h2><p><?= $peakHourLabel === null ? 'Check-ins during operating hours' : 'Busiest hour: ' . h($peakHourLabel) ?></p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How peak entry hours are calculated">i</summary>
+                        <p>Sessions counted by entry hour within the selected period. Hours follow the selected location's schedule, or 6 AM–11 PM for all locations.</p>
+                    </details>
+                </header>
+                <?php if (array_sum($hourValues) === 0): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-clock" aria-hidden="true"></i><strong>No completed sessions in this period</strong><span>Try a longer date range to see entry patterns.</span></div>
+                <?php else: ?>
+                    <div class="analytics-chart-viewport" data-chart-viewport>
+                        <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <canvas id="peakHoursChart" aria-label="Session entries by operating hour"></canvas>
+                    </div>
+                    <table class="visually-hidden"><caption>Session entries by hour</caption><thead><tr><th>Hour</th><th>Entries</th></tr></thead><tbody>
+                        <?php foreach ($hourOptions as $index => $hour): ?>
+                            <tr><th scope="row"><?= h($chartData['peakHours']['labels'][$index]) ?></th><td><?= (int) $hourValues[$index] ?></td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <article class="chart-card analytics-span-6">
+                <header class="analytics-chart-heading">
+                    <div><h2>Daily occupancy rate</h2><p>Occupied sessions as a share of usable slots</p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How daily occupancy is calculated">i</summary>
+                        <p>Each point is the occupied-session count at that day's end (today uses the current time) divided by usable slots. Maintenance slots are excluded; the dashed line marks 80%.</p>
+                    </details>
+                </header>
+                <?php if (!$report['daily_occupancy_has_data']): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-pie-chart" aria-hidden="true"></i><strong>No session data in this period</strong><span>Try a longer date range to see occupancy.</span></div>
+                <?php else: ?>
+                    <div class="analytics-chart-viewport" data-chart-viewport>
+                        <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <canvas id="occupancyChart" aria-label="Daily occupancy rate, percentage"></canvas>
+                    </div>
+                    <table class="visually-hidden"><caption>Daily occupancy rate</caption><thead><tr><th>Date</th><th>Occupied slots</th><th>Rate</th></tr></thead><tbody>
+                        <?php foreach ($report['daily_occupancy'] as $day): ?>
+                            <tr><th scope="row"><?= h($day['date']) ?></th><td><?= (int) $day['occupied'] ?></td><td><?= h(number_format((float) $day['rate'], 1)) ?>%</td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <article class="chart-card analytics-span-4">
+                <header class="analytics-chart-heading">
+                    <div><h2>Vehicle types</h2><p>Sessions by vehicle type</p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How vehicle types are calculated">i</summary>
+                        <p>Counts sessions by the registered vehicle type, using the session entry date and selected filters.</p>
+                    </details>
+                </header>
+                <?php if ($report['vehicle_types'] === []): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-car-front" aria-hidden="true"></i><strong>No sessions in this period</strong><span>Try a longer date range to compare vehicle types.</span></div>
+                <?php else: ?>
+                    <div class="analytics-vehicle-chart">
+                        <div class="analytics-chart-viewport" data-chart-viewport>
+                            <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                            <canvas id="vehicleTypesChart" aria-label="Sessions by vehicle type"></canvas>
+                        </div>
+                        <ul class="analytics-vehicle-legend" id="vehicleTypesLegend" aria-label="Vehicle type counts">
+                            <?php foreach ($report['vehicle_types'] as $type => $count): ?>
+                                <?php $percentage = $report['sessions_count'] > 0 ? round(((int) $count / $report['sessions_count']) * 100) : 0; ?>
+                                <li><span class="analytics-legend-swatch" aria-hidden="true"></span><span><?= h($type) ?></span><strong><?= number_format((int) $count) ?></strong><small><?= $percentage ?>%</small></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                    <table class="visually-hidden"><caption>Sessions by vehicle type</caption><thead><tr><th>Vehicle type</th><th>Sessions</th><th>Percentage</th></tr></thead><tbody>
+                        <?php foreach ($report['vehicle_types'] as $type => $count): ?>
+                            <?php $percentage = $report['sessions_count'] > 0 ? round(((int) $count / $report['sessions_count']) * 100, 1) : 0; ?>
+                            <tr><th scope="row"><?= h($type) ?></th><td><?= (int) $count ?></td><td><?= h(number_format($percentage, 1)) ?>%</td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <article class="chart-card analytics-span-8">
+                <header class="analytics-chart-heading">
+                    <div><h2>Slot utilization</h2><p>Top 10 slots by occupied time</p></div>
+                    <details class="analytics-chart-info">
+                        <summary aria-label="How slot utilization is calculated">i</summary>
+                        <p>Occupied time divided by elapsed hours in the selected range, capped at 100%. Maintenance slots are excluded.</p>
+                    </details>
+                </header>
+                <?php if ($report['slot_utilization'] === []): ?>
+                    <div class="analytics-chart-empty"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><strong>No slot use in this period</strong><span>Try a longer date range to find utilized slots.</span></div>
+                <?php else: ?>
+                    <div class="analytics-chart-viewport" data-chart-viewport>
+                        <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                        <canvas id="slotUtilizationChart" aria-label="Top slots by utilization percentage"></canvas>
+                    </div>
+                    <table class="visually-hidden"><caption>Slot utilization</caption><thead><tr><th>Location and slot</th><th>Utilization</th></tr></thead><tbody>
+                        <?php foreach ($report['slot_utilization'] as $slot): ?>
+                            <tr><th scope="row"><?= h($slot['location_name'] . ' · ' . $slot['slot_number']) ?></th><td><?= h(number_format((float) $slot['percent'], 1)) ?>%</td></tr>
+                        <?php endforeach; ?>
+                    </tbody></table>
+                <?php endif; ?>
+            </article>
+
+            <?php if ($monthlyVisible): ?>
+                <article class="chart-card analytics-span-12">
+                    <header class="analytics-chart-heading">
+                        <div><h2>Monthly paid revenue</h2><p>Paid revenue grouped by payment month</p></div>
+                        <details class="analytics-chart-info">
+                            <summary aria-label="How monthly paid revenue is calculated">i</summary>
+                            <p>Sum of Paid payments linked to Completed sessions, grouped by the payment's calendar month.</p>
+                        </details>
+                    </header>
+                    <?php if ($report['paid_transactions'] === 0): ?>
+                        <div class="analytics-chart-empty"><i class="bi bi-calendar3" aria-hidden="true"></i><strong>No completed sessions in this period</strong><span>Try another date range to see monthly revenue.</span></div>
+                    <?php else: ?>
+                        <div class="analytics-chart-viewport" data-chart-viewport>
+                            <div class="analytics-chart-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+                            <canvas id="monthlyRevenueChart" aria-label="Monthly paid revenue in PHP"></canvas>
+                        </div>
+                        <table class="visually-hidden"><caption>Paid revenue by month</caption><thead><tr><th>Month</th><th>Revenue in PHP</th></tr></thead><tbody>
+                            <?php foreach ($report['monthly_revenue']['labels'] as $index => $monthLabel): ?>
+                                <tr><th scope="row"><?= h($monthLabel) ?></th><td><?= h(number_format((float) $report['monthly_revenue']['values'][$index], 2)) ?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody></table>
+                    <?php endif; ?>
+                </article>
             <?php endif; ?>
         </div>
-
-        <form class="analytics-filter" method="get" action="analytics.php">
-            <div class="field">
-                <label for="range">Date range</label>
-                <select id="range" name="range">
-                    <option value="today" <?= $range['period'] === 'today' ? 'selected' : '' ?>>Today</option>
-                    <option value="last7" <?= $range['period'] === 'last7' ? 'selected' : '' ?>>Last 7 days</option>
-                    <option value="last30" <?= $range['period'] === 'last30' ? 'selected' : '' ?>>Last 30 days</option>
-                    <option value="custom" <?= $range['period'] === 'custom' ? 'selected' : '' ?>>Custom range</option>
-                </select>
-            </div>
-            <div class="custom-date-fields" id="customDateFields" <?= $range['period'] === 'custom' ? '' : 'hidden' ?>>
-                <div class="field">
-                    <label for="from">From</label>
-                    <input id="from" name="from" type="date" value="<?= h($range['from']->format('Y-m-d')) ?>">
-                </div>
-                <div class="field">
-                    <label for="to">To</label>
-                    <input id="to" name="to" type="date" value="<?= h($range['to']->format('Y-m-d')) ?>">
-                </div>
-            </div>
-            <label class="checkbox-field">
-                <input type="checkbox" name="include_test_data" value="1" <?= $range['include_test_data'] ? 'checked' : '' ?>>
-                Include seeded test data
-            </label>
-            <button class="button button-primary" type="submit">Apply</button>
-        </form>
-
-        <?php if ($range['error'] !== null): ?>
-            <div class="form-error" role="alert"><p><?= h($range['error']) ?></p></div>
-        <?php elseif ($range['include_test_data']): ?>
-            <div class="test-data-banner">Seeded analytics test records are included in this report.</div>
-        <?php endif; ?>
-
-        <?php if ($report !== null): ?>
-            <div class="stat-grid" aria-label="Selected period summary">
-                <article class="stat-card">
-                    <span>Paid revenue</span>
-                    <strong>PHP <?= h(number_format($report['paid_revenue'], 2)) ?></strong>
-                    <small>Paid transactions for completed sessions only</small>
-                </article>
-                <article class="stat-card">
-                    <span>Completed payments</span>
-                    <strong><?= number_format($report['paid_transactions']) ?></strong>
-                    <small>In the selected date range</small>
-                </article>
-                <article class="stat-card">
-                    <span>Occupancy now</span>
-                    <strong><?= h(number_format($report['occupancy_now'], 1)) ?>%</strong>
-                    <small><?= number_format($report['occupied_now']) ?> occupied / <?= number_format($report['usable_slots']) ?> usable slots</small>
-                </article>
-                <article class="stat-card">
-                    <span>Average parking duration</span>
-                    <strong><?= h($averageDuration) ?></strong>
-                    <small><?= number_format($report['completed_sessions']) ?> completed sessions</small>
-                </article>
-            </div>
-
-            <?php if (!$report['has_data']): ?>
-                <div class="empty-state analytics-empty">
-                    <span class="empty-state-icon" aria-hidden="true">P</span>
-                    <h2>No report data for this range</h2>
-                    <p>Try a wider date range or include seeded test data after running the local analytics seeder.</p>
-                </div>
-            <?php else: ?>
-                <div class="chart-grid analytics-chart-grid">
-                    <article class="chart-card chart-card-wide">
-                        <div class="chart-title"><h2>Daily paid revenue</h2><span>PHP</span></div>
-                        <?php if ($report['paid_transactions'] === 0): ?><p class="chart-empty">No completed paid transactions in this period.</p><?php else: ?>
-                            <div class="chart-box"><canvas id="dailyRevenueChart" aria-label="Daily paid revenue"></canvas></div>
-                        <?php endif; ?>
-                    </article>
-                    <article class="chart-card">
-                        <div class="chart-title"><h2>Monthly paid revenue</h2><span>PHP</span></div>
-                        <?php if ($report['paid_transactions'] === 0): ?><p class="chart-empty">No completed paid transactions in this period.</p><?php else: ?>
-                            <div class="chart-box"><canvas id="monthlyRevenueChart" aria-label="Monthly paid revenue"></canvas></div>
-                        <?php endif; ?>
-                    </article>
-                    <article class="chart-card">
-                        <div class="chart-title"><h2>Daily occupancy rate</h2><span>Occupied / usable slots</span></div>
-                        <div class="chart-box"><canvas id="occupancyChart" aria-label="Daily occupancy rate"></canvas></div>
-                    </article>
-                    <article class="chart-card">
-                        <div class="chart-title"><h2>Peak entry hours</h2><span>Check-ins</span></div>
-                        <?php if (array_sum($report['checkins_by_hour']) === 0): ?><p class="chart-empty">No check-ins in this period.</p><?php else: ?>
-                            <div class="chart-box"><canvas id="peakHoursChart" aria-label="Check-ins by hour"></canvas></div>
-                        <?php endif; ?>
-                    </article>
-                    <article class="chart-card">
-                        <div class="chart-title"><h2>Vehicle type statistics</h2><span>Sessions</span></div>
-                        <?php if ($report['vehicle_types'] === []): ?><p class="chart-empty">No vehicle sessions in this period.</p><?php else: ?>
-                            <div class="chart-box chart-box-doughnut"><canvas id="vehicleTypesChart" aria-label="Sessions by vehicle type"></canvas></div>
-                        <?php endif; ?>
-                    </article>
-                    <article class="chart-card chart-card-wide">
-                        <div class="chart-title"><h2>Slot utilization</h2><span>Occupied time in selected period</span></div>
-                        <?php if ($report['slot_utilization'] === []): ?><p class="chart-empty">No slot use in this period.</p><?php else: ?>
-                            <div class="chart-box"><canvas id="slotUtilizationChart" aria-label="Slot utilization percentages"></canvas></div>
-                        <?php endif; ?>
-                    </article>
-                </div>
-                <p class="analytics-note">
-                    Revenue is grouped by payment time and includes only Paid transactions linked to Completed sessions.
-                    Check-ins and vehicle types use entry time. Occupancy uses each day’s end-of-day snapshot
-                    (today uses the current time); maintenance slots are excluded. Slot utilization is occupied
-                    time divided by elapsed hours in the selected range. Seeded test rows are excluded by default.
-                </p>
-            <?php endif; ?>
-        <?php endif; ?>
-    </section>
+        <script id="analyticsChartData" type="application/json"><?= json_encode($chartData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+    <?php endif; ?>
 </main>
 <script src="assets/js/chart.umd.min.js"></script>
-<script>
-const rangeSelect = document.getElementById('range');
-const customDateFields = document.getElementById('customDateFields');
-if (rangeSelect && customDateFields) {
-    rangeSelect.addEventListener('change', () => {
-        customDateFields.hidden = rangeSelect.value !== 'custom';
-    });
-}
-Chart.defaults.font.family = '"Manrope", "Segoe UI", sans-serif';
-Chart.defaults.color = '#526371';
-const chartTheme = {accent: '#c86a45', navy: '#172a3a', green: '#2f755f', grid: '#e5e9e5', blue: '#668cb1'};
-const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {legend: {display: false}},
-    scales: {y: {beginAtZero: true, grid: {color: chartTheme.grid}}, x: {grid: {display: false}}}
-};
-<?php if ($report !== null && $report['has_data']): ?>
-<?php if ($report['paid_transactions'] > 0): ?>
-new Chart(document.getElementById('dailyRevenueChart'), {
-    type: 'line',
-    data: {labels: <?= json_encode($report['daily_revenue']['labels'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>,
-        datasets: [{label: 'Revenue (PHP)', data: <?= json_encode($report['daily_revenue']['values'], JSON_THROW_ON_ERROR) ?>,
-            borderColor: chartTheme.accent, backgroundColor: 'rgba(200, 106, 69, 0.12)', fill: true, tension: 0.3}]},
-    options: chartOptions
-});
-new Chart(document.getElementById('monthlyRevenueChart'), {
-    type: 'bar',
-    data: {labels: <?= json_encode($report['monthly_revenue']['labels'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>,
-        datasets: [{label: 'Revenue (PHP)', data: <?= json_encode($report['monthly_revenue']['values'], JSON_THROW_ON_ERROR) ?>,
-            backgroundColor: chartTheme.navy, borderRadius: 5}]},
-    options: chartOptions
-});
-<?php endif; ?>
-new Chart(document.getElementById('occupancyChart'), {
-    type: 'line',
-    data: {labels: <?= json_encode(array_column($report['daily_occupancy'], 'label'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>,
-        datasets: [{label: 'Occupancy %', data: <?= json_encode(array_column($report['daily_occupancy'], 'rate'), JSON_THROW_ON_ERROR) ?>,
-            borderColor: chartTheme.green, backgroundColor: 'rgba(47, 117, 95, 0.1)', fill: true, tension: 0.25}]},
-    options: {...chartOptions, scales: {...chartOptions.scales, y: {beginAtZero: true, max: 100, ticks: {callback: value => value + '%'}, grid: {color: chartTheme.grid}}}}
-});
-<?php if (array_sum($report['checkins_by_hour']) > 0): ?>
-new Chart(document.getElementById('peakHoursChart'), {
-    type: 'bar',
-    data: {labels: <?= json_encode(array_map(static fn(int $hour): string => sprintf('%02d:00', $hour), range(0, 23)), JSON_THROW_ON_ERROR) ?>,
-        datasets: [{label: 'Check-ins', data: <?= json_encode($report['checkins_by_hour'], JSON_THROW_ON_ERROR) ?>,
-            backgroundColor: chartTheme.blue, borderRadius: 5}]},
-    options: {...chartOptions, scales: {...chartOptions.scales, y: {beginAtZero: true, ticks: {precision: 0}, grid: {color: chartTheme.grid}}}}
-});
-<?php endif; ?>
-<?php if ($report['vehicle_types'] !== []): ?>
-new Chart(document.getElementById('vehicleTypesChart'), {
-    type: 'doughnut',
-    data: {labels: <?= json_encode(array_keys($report['vehicle_types']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>,
-        datasets: [{data: <?= json_encode(array_values($report['vehicle_types']), JSON_THROW_ON_ERROR) ?>,
-            backgroundColor: [chartTheme.navy, chartTheme.accent, chartTheme.green, chartTheme.blue], borderWidth: 0}]},
-    options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {position: 'bottom'}}}
-});
-<?php endif; ?>
-<?php if ($report['slot_utilization'] !== []): ?>
-new Chart(document.getElementById('slotUtilizationChart'), {
-    type: 'bar',
-    data: {labels: <?= json_encode(array_map(
-        static fn(array $slot): string => $slot['location_name'] . ' · ' . $slot['slot_number'],
-        $report['slot_utilization']
-    ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>,
-        datasets: [{label: 'Utilization %', data: <?= json_encode(array_column($report['slot_utilization'], 'percent'), JSON_THROW_ON_ERROR) ?>,
-            backgroundColor: chartTheme.green, borderRadius: 5}]},
-    options: {...chartOptions, indexAxis: 'y', scales: {...chartOptions.scales, x: {beginAtZero: true, max: 100, ticks: {callback: value => value + '%'}, grid: {color: chartTheme.grid}}}}
-});
-<?php endif; ?>
-<?php endif; ?>
-</script>
-<?php require dirname(__DIR__) . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
+<script src="assets/js/analytics.js"></script>
+<?php require APP_ROOT . DIRECTORY_SEPARATOR . 'views' . DIRECTORY_SEPARATOR . 'footer.php'; ?>
