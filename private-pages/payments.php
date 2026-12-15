@@ -11,7 +11,7 @@ $status = is_string($_GET['status'] ?? null) && in_array($_GET['status'], $statu
     ? $_GET['status']
     : 'all';
 $customerCondition = $user['role'] === 'customer'
-    ? ' AND v.user_id = :customer_id AND p.is_test_data = 0 AND ps.is_test_data = 0'
+    ? ' AND v.user_id = :customer_id AND p.is_test_data = FALSE AND ps.is_test_data = FALSE'
     : '';
 $customerParameters = $user['role'] === 'customer'
     ? ['customer_id' => (int) $user['user_id']]
@@ -55,7 +55,7 @@ if ($status !== 'paid') {
                 FROM payments AS p
                 WHERE p.session_id = ps.session_id
                     AND p.payment_status = 'Paid'
-                    AND p.is_test_data = 0
+                    AND p.is_test_data = FALSE
             ), 0) AS paid_amount
         FROM parking_sessions AS ps
         INNER JOIN vehicles AS v ON v.vehicle_id = ps.vehicle_id
@@ -63,7 +63,7 @@ if ($status !== 'paid') {
         INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
         INNER JOIN parking_locations AS l ON l.location_id = s.location_id
         WHERE ps.status = 'Active'
-            AND ps.is_test_data = 0{$unpaidCustomerCondition}
+            AND ps.is_test_data = FALSE{$unpaidCustomerCondition}
         ORDER BY ps.entry_time DESC, ps.session_id DESC"
     );
     $unpaidQuery->execute($customerParameters);

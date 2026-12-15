@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . DIRECTORY_SEPARATOR . 'app_bootstrap.php';
 $user = require_authenticated_user();
 if ($user['role'] === 'customer') {
-    require_role('attendant');
+    redirect('customer.php');
 }
 require_once APP_ROOT . DIRECTORY_SEPARATOR . 'parking_sessions.php';
 
