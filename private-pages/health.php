@@ -73,6 +73,39 @@ if (in_array('pgsql', $availableDrivers, true) && !in_array(false, $configured, 
         }
         $database['missing_tables'] = $missingTables;
         $database['tables_visible'] = $missingTables === [];
+
+        $pdo->beginTransaction();
+        try {
+            $statement = $pdo->prepare(
+                'INSERT INTO users (name, email, password, role)
+                VALUES (:name, :email, :password, :role)
+                RETURNING user_id'
+            );
+            $statement->execute([
+                'name' => 'Health Check',
+                'email' => 'health-' . bin2hex(random_bytes(8)) . '@example.com',
+                'password' => password_hash('HealthCheck123', PASSWORD_DEFAULT),
+                'role' => 'customer',
+            ]);
+            $inserted = $statement->fetch();
+            $activity = $pdo->prepare(
+                'INSERT INTO activity_logs (user_id, action) VALUES (:user_id, :action)'
+            );
+            $activity->execute([
+                'user_id' => (int) $inserted['user_id'],
+                'action' => 'customer_registered',
+            ]);
+            $pdo->rollBack();
+            $database['registration_insert'] = 'ok';
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $database['registration_insert'] = 'failed';
+            $database['registration_error'] = get_class($exception);
+            $database['registration_error_code'] = (string) $exception->getCode();
+            $database['registration_error_message'] = $exception->getMessage();
+        }
     } catch (PDOException $exception) {
         $database['error'] = 'database_connection_failed';
         $database['error_code'] = (string) $exception->getCode();
