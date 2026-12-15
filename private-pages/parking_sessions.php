@@ -43,7 +43,7 @@ if ($fromDate !== '') {
     $parameters['from_date'] = $fromDate . ' 00:00:00';
 }
 if ($toDate !== '') {
-    $conditions[] = 'ps.entry_time < DATE_ADD(:to_date, INTERVAL 1 DAY)';
+    $conditions[] = 'ps.entry_time < CAST(:to_date AS TIMESTAMP) + INTERVAL \'1 day\'';
     $parameters['to_date'] = $toDate . ' 00:00:00';
 }
 if ($search !== '') {

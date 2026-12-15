@@ -264,10 +264,14 @@ function create_parking_session(
             SET status = 'Checked-in'
             WHERE reservation_id = :reservation_id
                 AND status = 'Confirmed'
-                AND start_time <= DATE_ADD(CURRENT_TIMESTAMP, INTERVAL {$earlyInterval} MINUTE)
-                AND start_time >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$graceInterval} MINUTE)"
+                AND start_time <= CURRENT_TIMESTAMP + (:early_interval * INTERVAL '1 minute')
+                AND start_time >= CURRENT_TIMESTAMP - (:grace_interval * INTERVAL '1 minute')"
         );
-        $checkIn->execute(['reservation_id' => $reservationId]);
+        $checkIn->execute([
+            'reservation_id' => $reservationId,
+            'early_interval' => (int) $earlyInterval,
+            'grace_interval' => (int) $graceInterval,
+        ]);
         if ($checkIn->rowCount() !== 1) {
             throw new DomainException('This reservation is not within its check-in window.');
         }
@@ -405,11 +409,14 @@ function scan_attendant_qr_token(
                 FROM reservations
                 WHERE vehicle_id = :vehicle_id
                     AND status = 'Confirmed'
-                    AND DATE_ADD(start_time, INTERVAL {$graceInterval} MINUTE) >= CURRENT_TIMESTAMP
+                    AND start_time + (:grace_interval * INTERVAL '1 minute') >= CURRENT_TIMESTAMP
                 ORDER BY start_time, reservation_id
                 LIMIT 1"
             );
-            $context->execute(['vehicle_id' => (int) $probeRow['vehicle_id']]);
+            $context->execute([
+                'vehicle_id' => (int) $probeRow['vehicle_id'],
+                'grace_interval' => (int) $graceInterval,
+            ]);
             $currentReservation = $context->fetch();
             if ($currentReservation !== false) {
                 $reservationContextId = (int) $currentReservation['reservation_id'];

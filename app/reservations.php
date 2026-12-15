@@ -406,8 +406,8 @@ function create_parkwise_reservation(
                         )
                     )
                 )
-                AND DATE_SUB(r.start_time, INTERVAL {$earlyInterval} MINUTE) <= :candidate_end
-                AND DATE_ADD(r.start_time, INTERVAL {$graceInterval} MINUTE) >= :candidate_start
+                AND r.start_time - (:early_interval * INTERVAL '1 minute') <= :candidate_end
+                AND r.start_time + (:grace_interval * INTERVAL '1 minute') >= :candidate_start
             LIMIT 1
             FOR UPDATE"
         );
@@ -415,6 +415,8 @@ function create_parkwise_reservation(
             'slot_id' => $slotId,
             'candidate_end' => $arrivalWindow['closes_at']->format('Y-m-d H:i:s'),
             'candidate_start' => $arrivalWindow['opens_at']->format('Y-m-d H:i:s'),
+            'early_interval' => (int) $earlyInterval,
+            'grace_interval' => (int) $graceInterval,
         ]);
         if ($overlap->fetchColumn() !== false) {
             throw new DomainException('That slot already has a reservation during this time.');

@@ -16,8 +16,8 @@ $dashboardStatement = $pdo->prepare(
             SELECT COALESCE(SUM(amount), 0)
             FROM payments
             WHERE payment_status = 'Paid'
-              AND created_at >= CURDATE()
-              AND created_at < CURDATE() + INTERVAL 1 DAY
+              AND created_at >= CAST(CURRENT_DATE AS TIMESTAMP)
+              AND created_at < CAST(CURRENT_DATE AS TIMESTAMP) + INTERVAL '1 day'
         ) AS today_revenue
     FROM parking_slots"
 );

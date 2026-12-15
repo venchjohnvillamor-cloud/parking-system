@@ -255,12 +255,14 @@ if ($location !== null && $startTime > new DateTimeImmutable('now')) {
                 )
             )
         )
-            AND DATE_SUB(r.start_time, INTERVAL {$settings['reservation_early_arrival_minutes']} MINUTE) <= :candidate_end
-            AND DATE_ADD(r.start_time, INTERVAL {$settings['reservation_grace_minutes']} MINUTE) >= :candidate_start"
+            AND r.start_time - (:early_interval * INTERVAL '1 minute') <= :candidate_end
+            AND r.start_time + (:grace_interval * INTERVAL '1 minute') >= :candidate_start"
     );
     $overlapQuery->execute([
         'candidate_end' => $arrivalWindow['closes_at']->format('Y-m-d H:i:s'),
         'candidate_start' => $arrivalWindow['opens_at']->format('Y-m-d H:i:s'),
+        'early_interval' => (int) $settings['reservation_early_arrival_minutes'],
+        'grace_interval' => (int) $settings['reservation_grace_minutes'],
     ]);
     $overlappingSlotIds = array_map('intval', $overlapQuery->fetchAll(PDO::FETCH_COLUMN));
 
