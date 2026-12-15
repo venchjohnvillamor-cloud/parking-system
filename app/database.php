@@ -62,7 +62,7 @@ function database_connection(): PDO
     } catch (PDOException $exception) {
         error_log('ParkEase database connection failed: ' . $exception->getMessage());
         throw new RuntimeException(
-            'Unable to connect to the database. Check config.local.php and confirm MySQL is running.',
+            'Unable to connect to the database. Check the configured database host and credentials.',
             0,
             $exception
         );
