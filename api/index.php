@@ -21,9 +21,34 @@ if ($candidate === false || $publicRoot === false || !str_starts_with($candidate
     return;
 }
 
-if (!is_file($candidate) || strtolower(pathinfo($candidate, PATHINFO_EXTENSION)) !== 'php') {
+if (!is_file($candidate)) {
     http_response_code(404);
     require $publicRoot . DIRECTORY_SEPARATOR . 'errors' . DIRECTORY_SEPARATOR . '404.php';
+    return;
+}
+
+if (strtolower(pathinfo($candidate, PATHINFO_EXTENSION)) !== 'php') {
+    $extension = strtolower(pathinfo($candidate, PATHINFO_EXTENSION));
+    $contentTypes = [
+        'css' => 'text/css; charset=UTF-8',
+        'js' => 'text/javascript; charset=UTF-8',
+        'json' => 'application/json; charset=UTF-8',
+        'svg' => 'image/svg+xml',
+        'png' => 'image/png',
+        'jpg' => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'gif' => 'image/gif',
+        'webp' => 'image/webp',
+        'ico' => 'image/x-icon',
+        'woff' => 'font/woff',
+        'woff2' => 'font/woff2',
+        'ttf' => 'font/ttf',
+        'pdf' => 'application/pdf',
+    ];
+    header('Content-Type: ' . ($contentTypes[$extension] ?? 'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: public, max-age=3600');
+    readfile($candidate);
     return;
 }
 
