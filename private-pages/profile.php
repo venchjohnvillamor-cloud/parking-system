@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
             $passwordQuery = $pdo->prepare(
-                'SELECT `password` FROM users WHERE user_id = :user_id FOR UPDATE'
+                'SELECT password FROM users WHERE user_id = :user_id FOR UPDATE'
             );
             $passwordQuery->execute(['user_id' => (int) $user['user_id']]);
             $passwordHash = $passwordQuery->fetchColumn();
@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($errors === []) {
                 $update = $pdo->prepare(
                     'UPDATE users
-                    SET `password` = :password, must_change_password = 0
+                    SET password = :password, must_change_password = 0
                     WHERE user_id = :user_id'
                 );
                 $update->execute([

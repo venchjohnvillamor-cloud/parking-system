@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         && strlen($password) <= 72
     ) {
         $statement = $pdo->prepare(
-            'SELECT user_id, name, email, `password`, role, must_change_password
+            'SELECT user_id, name, email, password, role, must_change_password
             FROM users WHERE email = :email LIMIT 1'
         );
         $statement->execute(['email' => $email]);

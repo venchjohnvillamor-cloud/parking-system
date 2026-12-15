@@ -39,8 +39,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
             $statement = $pdo->prepare(
-                'INSERT INTO users (name, email, `password`, role)
-                VALUES (:name, :email, :password, :role)'
+                'INSERT INTO users (name, email, password, role)
+                VALUES (:name, :email, :password, :role)
+                RETURNING user_id'
             );
             $statement->execute([
                 'name' => $name,
@@ -48,14 +49,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'password' => password_hash($password, PASSWORD_DEFAULT),
                 'role' => 'customer',
             ]);
-            $userId = (int) $pdo->lastInsertId();
+            $insertedUser = $statement->fetch();
+            if (!is_array($insertedUser) || !isset($insertedUser['user_id'])) {
+                throw new RuntimeException('Unable to retrieve the newly registered account.');
+            }
+            $userId = (int) $insertedUser['user_id'];
             record_activity($pdo, $userId, 'customer_registered');
             $pdo->commit();
         } catch (PDOException $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            if ($exception->getCode() === '23000') {
+            if (in_array($exception->getCode(), ['23505', '23000'], true)) {
                 $errors[] = 'An account with that email already exists.';
             } else {
                 throw $exception;

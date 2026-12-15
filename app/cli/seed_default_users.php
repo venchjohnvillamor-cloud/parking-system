@@ -24,7 +24,7 @@ $accounts = [
     ],
 ];
 $insert = $pdo->prepare(
-    'INSERT INTO users (name, email, `password`, role, must_change_password)
+    'INSERT INTO users (name, email, password, role, must_change_password)
     VALUES (:name, :email, :password, :role, 1)
     ON DUPLICATE KEY UPDATE user_id = user_id'
 );

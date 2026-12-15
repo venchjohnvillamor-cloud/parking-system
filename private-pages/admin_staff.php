@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
             $insert = $pdo->prepare(
-                'INSERT INTO users (name, email, `password`, role)
+                'INSERT INTO users (name, email, password, role)
                 VALUES (:name, :email, :password, :role)'
             );
             $insert->execute([
