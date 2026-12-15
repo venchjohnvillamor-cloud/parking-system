@@ -11,19 +11,38 @@ if ($requestPath === '/' || $requestPath === '') {
 }
 
 $relativePath = ltrim($requestPath, '/');
-$candidate = realpath(__DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'public'
-    . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath));
-
 $publicRoot = realpath(__DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'public');
-if ($candidate === false || $publicRoot === false || !str_starts_with($candidate, $publicRoot)) {
-    http_response_code(404);
-    require $publicRoot . DIRECTORY_SEPARATOR . 'errors' . DIRECTORY_SEPARATOR . '404.php';
-    return;
-}
+$pageRoot = realpath(__DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'private-pages');
+$relativeFilesystemPath = str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
 
-if (!is_file($candidate)) {
+$staticCandidate = $publicRoot === false
+    ? false
+    : realpath($publicRoot . DIRECTORY_SEPARATOR . $relativeFilesystemPath);
+$pageCandidate = $pageRoot === false
+    ? false
+    : realpath($pageRoot . DIRECTORY_SEPARATOR . $relativeFilesystemPath);
+
+if (
+    $staticCandidate !== false
+    && $publicRoot !== false
+    && str_starts_with($staticCandidate, $publicRoot)
+    && is_file($staticCandidate)
+) {
+    $candidate = $staticCandidate;
+} elseif (
+    $pageCandidate !== false
+    && $pageRoot !== false
+    && str_starts_with($pageCandidate, $pageRoot)
+    && is_file($pageCandidate)
+) {
+    $candidate = $pageCandidate;
+} else {
     http_response_code(404);
-    require $publicRoot . DIRECTORY_SEPARATOR . 'errors' . DIRECTORY_SEPARATOR . '404.php';
+    if ($pageRoot !== false) {
+        require $pageRoot . DIRECTORY_SEPARATOR . 'errors' . DIRECTORY_SEPARATOR . '404.php';
+    } else {
+        exit('Not found');
+    }
     return;
 }
 

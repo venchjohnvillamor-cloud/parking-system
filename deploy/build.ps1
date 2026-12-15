@@ -34,8 +34,13 @@ if (Test-Path -LiteralPath $deployRoot) {
 New-Item -ItemType Directory -Path $htdocsRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $privateRoot -Force | Out-Null
 
-$publicSource = Join-Path $repositoryRoot 'public'
+$publicSource = Join-Path $repositoryRoot 'private-pages'
 Get-ChildItem -LiteralPath $publicSource -Force | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $htdocsRoot -Recurse -Force
+}
+
+$publicAssetsSource = Join-Path $repositoryRoot 'public'
+Get-ChildItem -LiteralPath $publicAssetsSource -Force | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $htdocsRoot -Recurse -Force
 }
 
