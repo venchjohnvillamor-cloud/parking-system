@@ -102,6 +102,25 @@ if (in_array('pgsql', $availableDrivers, true) && !in_array(false, $configured, 
             $database['customer_dashboard_error'] = $exception->getMessage();
         }
 
+        $dashboardChecks = [
+            'vehicles' => 'SELECT vehicle_id, plate_number, vehicle_type, model, color FROM vehicles LIMIT 1',
+            'reservations' => "SELECT reservation_id, status, start_time, end_time FROM reservations LIMIT 1",
+            'active_sessions' => "SELECT session_id, status, exit_time FROM parking_sessions LIMIT 1",
+            'history' => "SELECT ps.session_id, ps.entry_time, ps.exit_time FROM parking_sessions ps LIMIT 1",
+            'payments' => "SELECT payment_id, amount, payment_status FROM payments LIMIT 1",
+            'settings' => "SELECT setting_name, setting_value FROM system_settings LIMIT 1",
+        ];
+        $database['dashboard_checks'] = [];
+        foreach ($dashboardChecks as $name => $sql) {
+            try {
+                $pdo->query($sql)->fetchAll();
+                $database['dashboard_checks'][$name] = 'ok';
+            } catch (Throwable $exception) {
+                $database['dashboard_checks'][$name] = 'failed';
+                $database['dashboard_errors'][$name] = $exception->getMessage();
+            }
+        }
+
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
