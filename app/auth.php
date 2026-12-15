@@ -19,11 +19,6 @@ function forced_password_change_enabled(): bool
         return $enabled;
     }
 
-    $configPath = parkwise_config_file_path();
-    if (!is_file($configPath)) {
-        return $enabled = false;
-    }
-
     $config = parkwise_config();
     if (!is_array($config) || (isset($config['security']) && !is_array($config['security']))) {
         throw new RuntimeException('Local security configuration is invalid.');

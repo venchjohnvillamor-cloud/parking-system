@@ -23,16 +23,56 @@ function parkwise_config(): array
     }
 
     $configPath = parkwise_config_file_path();
-    if (!is_file($configPath)) {
-        return $config = [];
+    if (is_file($configPath)) {
+        $loadedConfig = require $configPath;
+        if (!is_array($loadedConfig)) {
+            throw new RuntimeException('Local configuration must return an array.');
+        }
+        $config = $loadedConfig;
+    } else {
+        $config = [];
     }
 
-    $loadedConfig = require $configPath;
-    if (!is_array($loadedConfig)) {
-        throw new RuntimeException('Local configuration must return an array.');
+    $hasDatabaseEnvironment = getenv('DB_HOST') !== false
+        || getenv('DB_NAME') !== false
+        || getenv('DB_USER') !== false
+        || getenv('DB_PASSWORD') !== false;
+
+    if ($hasDatabaseEnvironment) {
+        $config['database'] = [
+            'host' => getenv('DB_HOST') ?: '127.0.0.1',
+            'name' => getenv('DB_NAME') ?: 'parking_system',
+            'username' => getenv('DB_USER') ?: 'root',
+            'password' => getenv('DB_PASSWORD') ?: '',
+            'charset' => getenv('DB_CHARSET') ?: 'utf8mb4',
+            'port' => getenv('DB_PORT') ?: '3306',
+            'driver' => getenv('DB_DRIVER') ?: 'mysql',
+            'sslmode' => getenv('DB_SSLMODE') ?: 'prefer',
+        ];
     }
 
-    return $config = $loadedConfig;
+    if (getenv('APP_ENV') !== false) {
+        $config['app']['env'] = getenv('APP_ENV');
+    }
+    if (getenv('APP_BASE_URL') !== false) {
+        $config['app']['base_url'] = getenv('APP_BASE_URL');
+    }
+    if (getenv('VEHICLE_QR_SECRET') !== false) {
+        $config['security']['vehicle_qr_secret'] = getenv('VEHICLE_QR_SECRET');
+    }
+    if (getenv('FORCE_PASSWORD_CHANGE') !== false) {
+        $config['security']['force_password_change'] =
+            filter_var(getenv('FORCE_PASSWORD_CHANGE'), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    if (!isset($config['app']['env'])) {
+        $config['app']['env'] = 'local';
+    }
+    if (!isset($config['app']['base_url'])) {
+        $config['app']['base_url'] = '/';
+    }
+
+    return $config;
 }
 
 function parkwise_app_environment(): string

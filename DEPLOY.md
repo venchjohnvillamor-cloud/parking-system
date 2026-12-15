@@ -56,3 +56,29 @@ HTML files larger than 1 MB.
 
 Reservations expire during page loads that show or process reservations; no
 cron job is required. The expiry CLI is an optional maintenance command.
+
+# Vercel deployment
+
+Vercel can serve this application as PHP, but it cannot access a local XAMPP
+MySQL database. Provision a reachable MySQL or compatible database (for example
+PlanetScale, TiDB, Railway, Aiven, or an external managed MySQL host), import
+`database/schema.production.sql`, and create the first admin account.
+
+In the Vercel project settings, add these environment variables:
+
+```text
+APP_ENV=production
+APP_BASE_URL=
+DB_HOST=<database host>
+DB_NAME=<database name>
+DB_USER=<database username>
+DB_PASSWORD=<database password>
+DB_CHARSET=utf8mb4
+VEHICLE_QR_SECRET=<exactly 64 hexadecimal characters>
+FORCE_PASSWORD_CHANGE=false
+```
+
+Do not set `APP_BASE_URL` to `/parking-system/public` on Vercel. Set it to an
+empty value or `/`; Vercel serves the app from the domain root. The database
+host must allow connections from Vercel and must not be `localhost` or
+`127.0.0.1`.

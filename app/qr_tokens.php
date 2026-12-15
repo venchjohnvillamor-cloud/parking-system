@@ -15,13 +15,6 @@ final class VehicleQrConfigurationException extends RuntimeException
 
 function vehicle_qr_signing_key(): string
 {
-    $configPath = parkwise_config_file_path();
-    if (!is_file($configPath)) {
-        throw new VehicleQrConfigurationException(
-            'Vehicle QR codes need a local signing secret. Copy config.example.php to config.local.php and configure security.vehicle_qr_secret.'
-        );
-    }
-
     $config = parkwise_config();
     $securityConfig = is_array($config) ? ($config['security'] ?? null) : null;
     $secret = is_array($securityConfig) ? ($securityConfig['vehicle_qr_secret'] ?? null) : null;
