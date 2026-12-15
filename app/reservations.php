@@ -169,10 +169,10 @@ function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
         "SELECT DISTINCT slot_id
         FROM reservations
         WHERE status IN ('Pending', 'Confirmed')
-            AND start_time < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
+            AND start_time < CURRENT_TIMESTAMP - (:interval * INTERVAL '1 minute')
         ORDER BY slot_id"
     );
-    $expiredSlots->execute();
+    $expiredSlots->execute(['interval' => (int) $interval]);
     $slotIds = $expiredSlots->fetchAll(PDO::FETCH_COLUMN);
     $expiredCount = 0;
 
@@ -193,10 +193,13 @@ function expire_parkwise_reservations(PDO $pdo, ?int $graceMinutes = null): int
                 FROM reservations
                 WHERE slot_id = :slot_id
                     AND status IN ('Pending', 'Confirmed')
-                    AND start_time < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL {$interval} MINUTE)
+                    AND start_time < CURRENT_TIMESTAMP - (:interval * INTERVAL '1 minute')
                 FOR UPDATE"
             );
-            $expiredReservations->execute(['slot_id' => (int) $slotId]);
+            $expiredReservations->execute([
+                'slot_id' => (int) $slotId,
+                'interval' => (int) $interval,
+            ]);
             $reservationIds = array_map('intval', $expiredReservations->fetchAll(PDO::FETCH_COLUMN));
 
             if ($reservationIds !== []) {

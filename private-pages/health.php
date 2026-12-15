@@ -74,6 +74,34 @@ if (in_array('pgsql', $availableDrivers, true) && !in_array(false, $configured, 
         $database['missing_tables'] = $missingTables;
         $database['tables_visible'] = $missingTables === [];
 
+        try {
+            $availability = $pdo->prepare(
+                "SELECT l.location_id,
+                    COUNT(s.slot_id) AS capacity_count,
+                    COUNT(s.slot_id) FILTER (
+                        WHERE s.status = 'Available'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM parking_sessions ps
+                            WHERE ps.slot_id = s.slot_id
+                            AND ps.status = 'Active'
+                            AND ps.exit_time IS NULL
+                        )
+                    ) AS available_count
+                FROM parking_locations l
+                LEFT JOIN parking_slots s ON s.location_id = l.location_id
+                    AND s.status <> 'Maintenance'
+                WHERE l.status = 'Active'
+                GROUP BY l.location_id
+                ORDER BY l.location_id"
+            );
+            $availability->execute();
+            $availability->fetchAll();
+            $database['customer_dashboard_queries'] = 'ok';
+        } catch (Throwable $exception) {
+            $database['customer_dashboard_queries'] = 'failed';
+            $database['customer_dashboard_error'] = $exception->getMessage();
+        }
+
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(

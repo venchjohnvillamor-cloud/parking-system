@@ -32,7 +32,7 @@ function customer_navigation_badges(PDO $pdo, int $customerId): array
             WHERE v.user_id = :user_id
                 AND ps.status = 'Active'
                 AND ps.exit_time IS NULL
-                AND ps.is_test_data = 0
+                AND ps.is_test_data = FALSE
         )"
     );
     $activeSession->execute(['user_id' => $customerId]);
@@ -84,8 +84,8 @@ function customer_availability_snapshot(PDO $pdo): array
                                     )
                                 )
                             )
-                            AND DATE_SUB(r.start_time, INTERVAL {$earlyInterval} MINUTE) <= CURRENT_TIMESTAMP
-                            AND DATE_ADD(r.start_time, INTERVAL {$graceInterval} MINUTE) >= CURRENT_TIMESTAMP
+                            AND r.start_time - (:early_interval * INTERVAL '1 minute') <= CURRENT_TIMESTAMP
+                            AND r.start_time + (:grace_interval * INTERVAL '1 minute') >= CURRENT_TIMESTAMP
                     )
                 THEN 1
                 ELSE 0
@@ -96,7 +96,10 @@ function customer_availability_snapshot(PDO $pdo): array
         WHERE l.status = 'Active'
         ORDER BY l.location_name, l.location_id, s.slot_number, s.slot_id"
     );
-    $statement->execute();
+    $statement->execute([
+        'early_interval' => (int) $earlyInterval,
+        'grace_interval' => (int) $graceInterval,
+    ]);
 
     $locations = [];
     foreach ($statement->fetchAll() as $row) {

@@ -67,7 +67,7 @@ foreach ($activeSessions as &$activeSession) {
         $rateQuery = $pdo->prepare(
             'SELECT hourly_rate
             FROM parking_rates
-            WHERE vehicle_type = :vehicle_type AND is_active = 1
+            WHERE vehicle_type = :vehicle_type AND is_active = TRUE
             LIMIT 1'
         );
         $rateQuery->execute(['vehicle_type' => (string) $activeSession['vehicle_type']]);
@@ -90,7 +90,7 @@ $historyQuery = $pdo->prepare(
             FROM payments AS p
             WHERE p.session_id = ps.session_id
                 AND p.payment_status = 'Paid'
-                AND p.is_test_data = 0
+                AND p.is_test_data = FALSE
             ORDER BY p.payment_id DESC
             LIMIT 1
         ) AS payment_id
@@ -98,7 +98,7 @@ $historyQuery = $pdo->prepare(
     INNER JOIN vehicles AS v ON v.vehicle_id = ps.vehicle_id
     INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
     INNER JOIN parking_locations AS l ON l.location_id = s.location_id
-    WHERE v.user_id = :user_id AND ps.status = 'Completed' AND ps.is_test_data = 0
+    WHERE v.user_id = :user_id AND ps.status = 'Completed' AND ps.is_test_data = FALSE
     ORDER BY ps.exit_time DESC, ps.session_id DESC
     LIMIT 8"
 );
@@ -114,7 +114,7 @@ $paymentsQuery = $pdo->prepare(
     INNER JOIN vehicles AS v ON v.vehicle_id = ps.vehicle_id
     INNER JOIN parking_slots AS s ON s.slot_id = ps.slot_id
     INNER JOIN parking_locations AS l ON l.location_id = s.location_id
-    WHERE v.user_id = :user_id AND p.is_test_data = 0 AND ps.is_test_data = 0
+    WHERE v.user_id = :user_id AND p.is_test_data = FALSE AND ps.is_test_data = FALSE
     ORDER BY p.created_at DESC, p.payment_id DESC
     LIMIT 5"
 );
