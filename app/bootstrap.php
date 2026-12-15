@@ -55,15 +55,19 @@ if ($appEnvironment === 'production') {
         }
     });
 
-    $logDirectory = dirname(APP_ROOT) . DIRECTORY_SEPARATOR . 'logs';
-    if (!is_dir($logDirectory) && !mkdir($logDirectory, 0700, true) && !is_dir($logDirectory)) {
-        throw new RuntimeException('The private PHP error log directory could not be created.');
-    }
-    if (!is_writable($logDirectory)) {
-        throw new RuntimeException('The private PHP error log directory is not writable.');
-    }
-    if (ini_set('error_log', $logDirectory . DIRECTORY_SEPARATOR . 'php-errors.log') === false) {
-        throw new RuntimeException('PHP could not configure the private error log.');
+    if (getenv('VERCEL') !== '1') {
+        $logDirectory = dirname(APP_ROOT) . DIRECTORY_SEPARATOR . 'logs';
+        if (!is_dir($logDirectory) && !mkdir($logDirectory, 0700, true) && !is_dir($logDirectory)) {
+            throw new RuntimeException('The private PHP error log directory could not be created.');
+        }
+        if (!is_writable($logDirectory)) {
+            throw new RuntimeException('The private PHP error log directory is not writable.');
+        }
+        if (ini_set('error_log', $logDirectory . DIRECTORY_SEPARATOR . 'php-errors.log') === false) {
+            throw new RuntimeException('PHP could not configure the private error log.');
+        }
+    } else {
+        ini_set('error_log', 'php://stderr');
     }
 }
 
